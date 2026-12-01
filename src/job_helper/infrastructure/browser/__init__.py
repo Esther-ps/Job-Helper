@@ -1,1 +1,1 @@
-"""Chrome / LinkedIn via Playwright (future)."""
+"""Chrome y LinkedIn vía Playwright (futuro)."""

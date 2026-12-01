@@ -1,7 +1,7 @@
 [project]
 name = "job-helper"
 version = "0.1.0"
-description = "Personal job search helper"
+description = "Ayuda personal para la búsqueda de empleo"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [

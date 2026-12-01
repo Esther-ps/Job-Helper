@@ -1,1 +1,1 @@
-"""LangChain, LangGraph and Ollama (future; only layer that may import them)."""
+"""LangChain, LangGraph y Ollama (futuro; única capa que puede importarlos)."""

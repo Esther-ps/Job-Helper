@@ -1,1 +1,1 @@
-"""Domain layer: JobOffer, filters, VolumeBudget, HumanPacer (future)."""
+"""Capa de dominio: JobOffer, filtros, VolumeBudget, HumanPacer (futuro)."""

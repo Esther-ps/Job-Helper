@@ -1,4 +1,4 @@
-"""Smoke tests for package layout."""
+"""Pruebas de humo del layout del paquete."""
 
 
 def test_import_job_helper() -> None:

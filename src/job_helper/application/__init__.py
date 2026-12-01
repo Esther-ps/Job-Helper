@@ -1,1 +1,1 @@
-"""Application layer: use cases and ports (future)."""
+"""Capa de aplicación: casos de uso y puertos (futuro)."""

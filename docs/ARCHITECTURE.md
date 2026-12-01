@@ -1,72 +1,72 @@
 # Mapa de capas
 
-job-helper runs on the developer's Windows machine. Python application code lives under `src/job_helper/`. Docker is reserved for Ollama in a later issue. This document is the single source of truth for where files belong.
+job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_helper/`. Docker queda reservado para Ollama en una issue posterior. Este documento es la referencia única de dónde va cada fichero.
 
 ## Mapa de capas
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `notebooks/*.ipynb` | Jupyter UI; calls `composition.py` only |
-| Aplicación | `src/job_helper/application/**` | Use cases; ports `OfferSource`, `OfferScorer`, `ProfileSummarizer` |
-| Dominio | `src/job_helper/domain/**` | `JobOffer`, filters, deduplication, `VolumeBudget`, `HumanPacer` |
-| Infraestructura | `src/job_helper/infrastructure/**` | Subpackages `browser/`, `ai/`, `storage/` |
-| Shared | — | Not used in v1 |
-| Platform | — | Playwright runtime (installed dep), not source |
-| Raíz de composición | `src/job_helper/composition.py` | Wires adapters to use cases |
+| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter; solo llama a `composition.py` |
+| Aplicación | `src/job_helper/application/**` | Casos de uso; puertos `OfferSource`, `OfferScorer`, `ProfileSummarizer` |
+| Dominio | `src/job_helper/domain/**` | `JobOffer`, filtros, deduplicación, `VolumeBudget`, `HumanPacer` |
+| Infraestructura | `src/job_helper/infrastructure/**` | Subpaquetes `browser/`, `ai/`, `storage/` |
+| Shared | — | No se usa en v1 |
+| Platform | — | Runtime de Playwright (dependencia), no código fuente |
+| Raíz de composición | `src/job_helper/composition.py` | Conecta adaptadores con casos de uso |
 | Pruebas | `tests/**` | pytest |
 
 ## Módulos
 
-- Un módulo lógico: `job_helper` (daily ranking and later job-search features).
-- API pública: import `job_helper` and entry `job_helper.composition`.
+- Un módulo lógico: `job_helper` (ranking diario y, más adelante, más ayudas de búsqueda).
+- API pública: `import job_helper` y entrada `job_helper.composition`.
 
 ## Recorte v1 (producto)
 
-- Daily shortlist of 0–5 LinkedIn offers matching profile; at most 20 candidates read per run.
-- Input in early issues: files under `data/` (not committed).
-- LangChain and LangGraph only inside `infrastructure/ai/` when added.
-- Issue #2 (bootstrap): empty layer folders, no browser/CDP code, no HumanPacer logic.
+- Lista diaria de 0–5 ofertas de LinkedIn que encajan; máximo 20 candidatas leídas por ejecución.
+- Entrada al principio: ficheros en `data/` (sin commitear).
+- LangChain y LangGraph solo dentro de `infrastructure/ai/` cuando se añadan.
+- Bootstrap (issue de esqueleto): carpetas de capa vacías, sin código browser/CDP ni lógica de `HumanPacer`.
 
 ## Framework
 
 | Ruta impuesta | Rol | Restricción |
 | --- | --- | --- |
 | `pyproject.toml` | Build | uv, Python 3.13 |
-| `playwright` (dependency) | Platform | Used later from `infrastructure/browser/` only |
-| `jupyter` (dependency) | Presentation tooling | Notebooks only |
+| `playwright` (dependencia) | Platform | Uso posterior solo desde `infrastructure/browser/` |
+| `jupyter` (dependencia) | Herramientas de presentación | Solo notebooks |
 
 ## Intensidad y organización
 
-- Intensidad: `job_helper`: completa (domain, application, infrastructure split).
+- Intensidad: `job_helper`: completa (dominio, aplicación e infraestructura separados).
 - Organización: por capa bajo `src/job_helper/`.
-- Nombres: snake_case modules; PascalCase types when they exist.
-- Unidades: one use case per module when implemented.
+- Nombres: módulos en snake_case; tipos en PascalCase cuando existan.
+- Unidades: un caso de uso por módulo cuando se implemente.
 
 ## Estilo de los casos de uso
 
-Funciones o clases fábrica en `application/`; style fixed when first use case lands.
+Funciones o clases fábrica en `application/`; el estilo se fija cuando llegue el primer caso de uso.
 
 ## Errores de dominio
 
-- Entrega: excepciones Python (default).
-- Catálogo: `domain/` when business rules exist.
-- Fuera del dominio: logs and notebook messages in presentation.
+- Entrega: excepciones de Python (por defecto).
+- Catálogo: en `domain/` cuando existan reglas de negocio.
+- Fuera del dominio: registros y mensajes del notebook en presentación.
 
 ## Verificación de fronteras
 
-- Herramienta: **Ruff** (lint + import hygiene baseline).
+- Herramienta: **Ruff** (lint y base de higiene de imports).
 - Comando: `uv run ruff check`
 
-Layer import rules (manual review until a dedicated checker is added):
+Reglas de imports entre capas (revisión manual hasta añadir un comprobador dedicado):
 
-- `domain` must not import `application`, `infrastructure`, or `playwright`.
-- `application` must not import `infrastructure` implementations (only port protocols).
-- `infrastructure/ai` is the only place for LangChain/LangGraph imports (future).
-- `notebooks` must not import `infrastructure` directly; use `composition.py`.
+- `domain` no importa `application`, `infrastructure` ni `playwright`.
+- `application` no importa implementaciones de `infrastructure` (solo protocolos de puertos).
+- `infrastructure/ai` es el único sitio para imports de LangChain/LangGraph (futuro).
+- Los notebooks no importan `infrastructure` directamente; usan `composition.py`.
 
 ## Excepciones y decisiones
 
 | Fecha | Regla | Decisión | Motivo |
 | --- | --- | --- | --- |
-| 2026-12-01 | LangGraph location | Only `infrastructure/ai/` | Keeps domain and application free of LLM frameworks |
-| 2026-12-01 | Bootstrap issue | `browser/` folders empty | CDP/LinkedIn in a later issue |
+| 2026-12-01 | Ubicación de LangGraph | Solo `infrastructure/ai/` | Dominio y aplicación sin frameworks de LLM |
+| 2026-12-01 | Bootstrap | Carpetas `browser/` vacías | CDP/LinkedIn en una issue posterior |

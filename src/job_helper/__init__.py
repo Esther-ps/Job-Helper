@@ -1,3 +1,3 @@
-"""job_helper package."""
+"""Paquete job_helper."""
 
 __version__ = "0.1.0"

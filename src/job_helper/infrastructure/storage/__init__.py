@@ -1,1 +1,1 @@
-"""File-based persistence under data/ and output/."""
+"""Persistencia en ficheros bajo data/ y output/."""

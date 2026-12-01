@@ -1,1 +1,1 @@
-"""Infrastructure adapters (browser, ai, storage)."""
+"""Adaptadores de infraestructura (browser, ai, storage)."""

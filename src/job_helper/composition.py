@@ -1,6 +1,6 @@
-"""Composition root: wire concrete adapters to use cases (future)."""
+"""Raíz de composición: conecta adaptadores concretos con casos de uso (futuro)."""
 
 
 def build_app():  # noqa: D103
-    """Placeholder until use cases exist."""
+    """Marcador de posición hasta que existan casos de uso."""
     return None
