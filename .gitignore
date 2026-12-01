@@ -10,10 +10,7 @@ output/
 .job-helper/
 .ipynb_checkpoints/
 
-# APM / delivery workflow (local only, not pushed)
-apm.yml
-apm.lock.yaml
-.delivery-workflow.yml
+# APM (skills instaladas en local; manifiestos sí van al repo)
 apm_modules/
 .agents/
 .cursor/
