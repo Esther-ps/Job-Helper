@@ -1,0 +1,1 @@
+"""Domain layer: JobOffer, filters, VolumeBudget, HumanPacer (future)."""

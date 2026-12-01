@@ -1,0 +1,1 @@
+"""File-based persistence under data/ and output/."""
