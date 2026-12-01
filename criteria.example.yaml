@@ -1,0 +1,95 @@
+# Búsquedas de LinkedIn que el flujo ejecutará en cada pasada
+searches:
+  -
+    # Puestos o palabras clave del título
+    roles: ["desarrollador backend"]
+    # Ubicaciones geográficas de la búsqueda
+    locations: ["Madrid"]
+    # Modalidad deseada para esta búsqueda
+    modality: remote
+    # Antigüedad máxima de la publicación (24 h en LinkedIn)
+    posted_within: "f_TPR=r86400"
+# Límites por ejecución del flujo diario
+limits:
+  # Número máximo de búsquedas en una ejecución
+  max_searches: 3
+  # Número máximo de ofertas abiertas en una ejecución
+  max_offers_opened: 30
+  # Número máximo de perfiles visitados en una ejecución
+  max_profiles_visited: 3
+  # Umbral mínimo de encaje (0–100) para incluir una oferta en la shortlist
+  fit_threshold: 70
+# Preferencias que influyen en la puntuación
+preferences:
+  # Ubicaciones aceptables para el puesto
+  locations: ["Madrid"]
+  # Franja salarial en euros al año
+  salary:
+    # Salario mínimo aceptable
+    minimum: 36000
+    # Salario deseado
+    desired: 50000
+  # Modalidad de trabajo preferida
+  modality: remote
+  # Rangos de tamaño de empresa aceptables (número de empleados)
+  company_size:
+    -
+      # Mínimo de empleados del rango
+      minimum: 11
+      # Máximo de empleados del rango
+      maximum: 50
+    -
+      # Mínimo de empleados del rango
+      minimum: 51
+      # Máximo de empleados del rango
+      maximum: 200
+  # Señales de confianza en la empresa (página verificada, número de empleados, antigüedad de la empresa, agencia de selección o consultora, republicación)
+  company_trust_signals:
+    - verified_page
+    - employee_count
+    - company_age
+    - recruitment_agency_or_consultancy
+    - repost
+# Una coincidencia descarta la oferta antes de llegar al modelo.
+exclusions:
+  # Palabras prohibidas en el título de la oferta
+  title_words: ["prácticas"]
+  # Palabras prohibidas en la descripción de la oferta
+  description_words: ["sin remunerar"]
+  # Tecnologías que descartan la oferta
+  technologies: ["cobol"]
+  # Idiomas exigidos que descartan la oferta
+  required_languages: ["alemán"]
+  # Niveles de seniority que descartan la oferta
+  seniority: ["director"]
+  # Empresas que descartan la oferta
+  companies: ["Ejemplo Selección S.A."]
+  # Sectores que descartan la oferta
+  sectors: ["juego de azar"]
+  # Tipos de contrato que descartan la oferta
+  contract_types: ["autónomo"]
+# Pesos de la rúbrica de puntuación (deben sumar 100)
+rubric:
+  # Peso del encaje de stack
+  stack_fit: 30
+  # Peso del seniority
+  seniority: 15
+  # Peso de modalidad y ubicación
+  modality_and_location: 15
+  # Peso del salario
+  salary: 15
+  # Peso de la confianza en la empresa
+  company_trust: 15
+  # Peso del tamaño de empresa
+  company_size: 10
+# Reglas de puntuación y filtrado
+rules:
+  # Si la oferta no publica salario, ese criterio no penaliza.
+  missing_salary_does_not_penalize: true
+  # Señales de confianza visibles en LinkedIn: página verificada, número de empleados, antigüedad de la empresa, agencia de selección o consultora, republicación
+  company_trust_signals:
+    - verified_page
+    - employee_count
+    - company_age
+    - recruitment_agency_or_consultancy
+    - repost

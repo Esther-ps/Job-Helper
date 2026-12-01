@@ -1,72 +1,70 @@
 # Mapa de capas
 
-job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_helper/`. Docker queda reservado para Ollama en una issue posterior. Este documento es la referencia única de dónde va cada fichero.
+job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_helper/`. Este documento es la referencia única de dónde va cada fichero.
 
 ## Mapa de capas
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter; solo llama a `composition.py` |
+| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter prevista; solo llama a `composition.py` |
 | Aplicación | `src/job_helper/application/**` | Casos de uso; puertos `OfferSource`, `OfferScorer`, `ProfileSummarizer` |
 | Dominio | `src/job_helper/domain/**` | `JobOffer`, filtros, deduplicación, `VolumeBudget`, `HumanPacer` |
-| Infraestructura | `src/job_helper/infrastructure/**` | Subpaquetes `browser/`, `ai/`, `storage/` |
-| Shared | — | No se usa en v1 |
-| Platform | — | Runtime de Playwright (dependencia), no código fuente |
+| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`, `ai/`, `storage/` |
+| Shared | — | Sin carpeta hasta que haga falta |
+| Platform | — | Playwright como dependencia; no es código fuente |
 | Raíz de composición | `src/job_helper/composition.py` | Conecta adaptadores con casos de uso |
-| Pruebas | `tests/**` | pytest |
+| Pruebas | `tests/**` | Suite actual: `tests/test_import.py` y `tests/test_local_templates.py` |
+| Plantillas locales | `profile.example.md`, `criteria.example.yaml` | Raíz, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
 
 ## Módulos
 
-- Un módulo lógico: `job_helper` (ranking diario y, más adelante, más ayudas de búsqueda).
-- API pública: `import job_helper` y entrada `job_helper.composition`.
+- Un módulo lógico: `job_helper`.
+- API pública: `import job_helper` y `job_helper.composition`.
 
 ## Recorte v1 (producto)
 
-- Lista diaria de 0–5 ofertas de LinkedIn que encajan; máximo 20 candidatas leídas por ejecución.
-- Entrada al principio: ficheros en `data/` (sin commitear).
-- LangChain y LangGraph solo dentro de `infrastructure/ai/` cuando se añadan.
-- Bootstrap (issue de esqueleto): carpetas de capa vacías, sin código browser/CDP ni lógica de `HumanPacer`.
+- Lista diaria de 0–5 ofertas; límites y exclusiones en `criteria.yaml` local.
+- LangChain y LangGraph solo en `infrastructure/ai/` cuando se añadan.
 
 ## Framework
 
 | Ruta impuesta | Rol | Restricción |
 | --- | --- | --- |
 | `pyproject.toml` | Build | uv, Python 3.13 |
-| `playwright` (dependencia) | Platform | Uso posterior solo desde `infrastructure/browser/` |
-| `jupyter` (dependencia) | Herramientas de presentación | Solo notebooks |
+| `playwright` (dependencia) | Platform | Solo `infrastructure/browser/` cuando haya código |
+| `jupyter` (dependencia) | Presentación | Solo notebooks |
 
 ## Intensidad y organización
 
-- Intensidad: `job_helper`: completa (dominio, aplicación e infraestructura separados).
+- Intensidad: `job_helper`: completa.
 - Organización: por capa bajo `src/job_helper/`.
-- Nombres: módulos en snake_case; tipos en PascalCase cuando existan.
-- Unidades: un caso de uso por módulo cuando se implemente.
+- Nombres: `snake_case` en módulos; PascalCase en tipos.
 
 ## Estilo de los casos de uso
 
-Funciones o clases fábrica en `application/`; el estilo se fija cuando llegue el primer caso de uso.
+Funciones fábrica en `application/` cuando existan casos de uso.
 
 ## Errores de dominio
 
-- Entrega: excepciones de Python (por defecto).
-- Catálogo: en `domain/` cuando existan reglas de negocio.
-- Fuera del dominio: registros y mensajes del notebook en presentación.
+- Entrega: excepciones de Python.
+- Catálogo: previsto en `domain/` cuando haya reglas.
 
 ## Verificación de fronteras
 
-- Herramienta: **Ruff** (lint y base de higiene de imports).
-- Comando: `uv run ruff check`
+- Herramienta: **import-linter** (`[tool.importlinter]` en `pyproject.toml`).
+- Comando: `uv run lint-imports`
+- Linter y formato: `uv run ruff check`, `uv run ruff format --check`
 
-Reglas de imports entre capas (revisión manual hasta añadir un comprobador dedicado):
+Contratos:
 
-- `domain` no importa `application`, `infrastructure` ni `playwright`.
-- `application` no importa implementaciones de `infrastructure` (solo protocolos de puertos).
-- `infrastructure/ai` es el único sitio para imports de LangChain/LangGraph (futuro).
-- Los notebooks no importan `infrastructure` directamente; usan `composition.py`.
+1. **Capas**: `infrastructure` → `application` → `domain` (layers).
+2. **Independencia**: `browser`, `ai` y `storage` no se importan entre sí.
+3. **Sin LangChain/LangGraph** fuera de `infrastructure/ai`.
+4. **Sin Playwright** fuera de `infrastructure/browser`.
 
 ## Excepciones y decisiones
 
 | Fecha | Regla | Decisión | Motivo |
 | --- | --- | --- | --- |
-| 2026-12-01 | Ubicación de LangGraph | Solo `infrastructure/ai/` | Dominio y aplicación sin frameworks de LLM |
-| 2026-12-01 | Bootstrap | Carpetas `browser/` vacías | CDP/LinkedIn en una issue posterior |
+| 2026-12-01 | LangGraph | Solo `infrastructure/ai/` | Dominio y aplicación sin frameworks LLM |
+| 2026-12-01 | Fronteras | `lint-imports` en local | Sin CI todavía |
