@@ -1,13 +1,14 @@
-"""Pruebas de humo del layout del paquete."""
+"""Comprueba que el paquete y sus capas son importables."""
 
 
-def test_import_job_helper() -> None:
+def test_package_imports() -> None:
     import job_helper
+    import job_helper.application
+    import job_helper.composition
+    import job_helper.domain
+    import job_helper.infrastructure
+    import job_helper.infrastructure.ai
+    import job_helper.infrastructure.browser
+    import job_helper.infrastructure.storage
 
     assert job_helper.__version__ == "0.1.0"
-
-
-def test_import_composition() -> None:
-    from job_helper import composition
-
-    assert composition.build_app() is None
