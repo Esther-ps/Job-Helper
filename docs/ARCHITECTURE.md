@@ -7,13 +7,13 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `notebooks/*.ipynb` | Interfaz Jupyter prevista; solo llama a `composition.py` |
-| Aplicación | `src/job_helper/application/**` | Casos de uso; puertos `OfferSource`, `OfferScorer`, `ProfileSummarizer` |
-| Dominio | `src/job_helper/domain/**` | `JobOffer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `HumanPacer` |
-| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`, `ai/`, `storage/` |
+| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`; `RunBrake` y `build_run_brake`. Casos de uso previstos: `OfferSource`, `OfferScorer`, `ProfileSummarizer` |
+| Dominio | `src/job_helper/domain/**` | `JobOffer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `human_pacer`, `session_policy`, `risk_signal` |
+| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`. `storage/`: `criteria_loader`, `run_block`, `run_log`. `ai/`: previsto |
 | Shared | `src/job_helper/shared/**` | `DomainModel`, catálogo de errores |
 | Platform | — | Playwright como dependencia; no es código fuente |
 | Raíz de composición | `src/job_helper/composition.py` | Conecta adaptadores con casos de uso |
-| Pruebas | `tests/**` | Import/smoke, plantillas locales, `tests/domain/` e `tests/infrastructure/` |
+| Pruebas | `tests/**` | `tests/domain/`, `tests/application/`, `tests/infrastructure/`; dobles sin red |
 | Plantillas locales | `profile.example.md`, `criteria.example.yaml` | Raíz, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
 
 ## Módulos
@@ -26,33 +26,34 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 - Lista diaria de 0–5 ofertas; límites y exclusiones en `criteria.yaml` local.
 - LangChain y LangGraph solo en `infrastructure/ai/` cuando se añadan.
 
+## Operaciones relevantes
+
+| Operación | Ubicación |
+| --- | --- |
+| Pausar (`startup_delay`, `between_steps_delay`, `reading_delay`) | `domain/human_pacer.py` |
+| Decidir sesión (`decide_session`) | `domain/session_policy.py` |
+| Detectar riesgo (`detect_risk`) | `domain/risk_signal.py` |
+| Sesión de navegador (`BrowserSession`, `ChromeSession`) | `application/browser_session.py`, `infrastructure/browser/chrome_session.py` |
+| Arrendar puerto local | `infrastructure/browser/port_lease.py` |
+| Frenar ejecución (`RunBrake`) | `application/run_brake.py` |
+| Bloquear ejecución (fichero en `data/`) | `application/run_blocker.py`, `infrastructure/storage/run_block.py` |
+| Registrar ejecución (JSONL en `data/`) | `application/run_log_writer.py`, `infrastructure/storage/run_log.py` |
+
 ## Framework
 
 | Ruta impuesta | Rol | Restricción |
 | --- | --- | --- |
 | `pyproject.toml` | Build | uv, Python 3.13 |
-| `playwright` (dependencia) | Platform | Solo `infrastructure/browser/` cuando haya código |
+| `playwright` (dependencia) | Platform | Solo `infrastructure/browser/` |
 | `jupyter` (dependencia) | Presentación | Solo notebooks |
 
-## Intensidad y organización
+## Errores de dominio y técnicos
 
-- Intensidad: `job_helper`: completa.
-- Organización: por capa bajo `src/job_helper/`.
-- Nombres: `snake_case` en módulos; PascalCase en tipos.
-
-## Estilo de los casos de uso
-
-Funciones fábrica en `application/` cuando existan casos de uso.
-
-## Errores de dominio
-
-- Entrega: excepciones Python (`DomainError` en `job_helper.shared.errors`; `job_helper.domain.errors` reexporta).
+- Entrega de dominio: excepciones Python (`DomainError` en `job_helper.shared.errors`; `job_helper.domain.errors` reexporta).
 - Modelos de valor: Pydantic con `DomainModel` (`frozen=True`, `extra="forbid"`) en dominio; `VolumeBudget` sigue mutable en la misma ejecución.
-- Carga de criterios: `load_criteria` en `infrastructure/storage/criteria_loader.py` lee `criteria.yaml` local con PyYAML (dependencia de ejecución) y devuelve `Criteria`; fallos con `CriteriaLoadError`.
-- Catálogo: fábrica `domain_error(label, reason)` con códigos `etiqueta.razón` estables (`criteria.rubric.sum`, `volume_budget.searches.exceeded`, etc.).
-- Las exclusiones de ofertas no son errores: devuelven `OfferExclusion` con `ExclusionReason` (vetos, preferencias de modalidad o ubicación y salario bajo mínimo).
-- `text_matching` tokeniza palabras completas incluyendo tecnologías con `.`, `+` o `#` (`.NET`, `C++`, `C#`); idiomas vetados aceptan equivalencias español/inglés.
-- `RubricWeights` valida pesos no negativos y suma 100 al construirse; `validate_rubric_weights` reutiliza la misma comprobación. `DomainError` encadena la causa con `fail(..., cause=…)`.
+- Carga de criterios: `load_criteria` en `infrastructure/storage/criteria_loader.py`; fallos con `CriteriaLoadError`.
+- Sesión de navegador: `BrowserSessionError` en `application/browser_session.py`; `PortLeaseError` en `infrastructure/browser/port_lease.py` (el adaptador lo convierte).
+- Freno: `RunBlockedError` y `RiskDetectedError` en `application/run_brake.py` (no entran en el catálogo de dominio).
 
 ## Verificación de fronteras
 
