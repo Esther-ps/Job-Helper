@@ -20,7 +20,7 @@ Go.
 
 ## Idiomas
 
-Español nativo e inglés B2.
+Español nativo e inglés B2. En `criteria.yaml`, `preferences.accepted_languages` debe reflejar los idiomas con los que aceptarías trabajar.
 
 ## Qué busco
 

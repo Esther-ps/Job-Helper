@@ -25,7 +25,7 @@ def example_criteria() -> Criteria:
             SearchCriteria(
                 roles=("desarrollador backend",),
                 locations=("Madrid",),
-                modality=WorkModality.REMOTE,
+                modalities=(WorkModality.REMOTE,),
                 posted_within="f_TPR=r86400",
             ),
         ),
@@ -45,11 +45,12 @@ def example_criteria() -> Criteria:
         preferences=Preferences(
             locations=("Madrid",),
             salary=SalaryPreference(minimum=36_000, desired=50_000),
-            modality=WorkModality.REMOTE,
+            modalities=(WorkModality.REMOTE,),
             company_size=(
                 CompanySizeRange(minimum=11, maximum=50),
                 CompanySizeRange(minimum=51, maximum=200),
             ),
+            accepted_languages=("español", "inglés"),
         ),
         exclusions=Exclusions(
             title_words=("prácticas",),

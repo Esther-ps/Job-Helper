@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from job_helper.domain.criteria import ExecutionLimits
-from job_helper.domain.errors import domain_error
+from job_helper.shared.errors import domain_error
 
 
 @dataclass(slots=True)

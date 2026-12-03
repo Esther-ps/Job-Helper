@@ -23,7 +23,7 @@ uv sync
 En el repositorio solo hay plantillas con datos ficticios:
 
 - Copia `profile.example.md` a `profile.md` y rellénala en local (texto libre para el modelo).
-- Copia `criteria.example.yaml` a `criteria.yaml` y rellénala en local (criterios estructurados para el script).
+- Copia `criteria.example.yaml` a `criteria.yaml` y rellénala en local (criterios estructurados para el script). El paquete valida ese fichero con `job_helper.infrastructure.storage.criteria_loader.load_criteria`.
 
 `.gitignore` deja fuera `profile.md` y `criteria.yaml`. No subas tus datos reales al repositorio.
 
