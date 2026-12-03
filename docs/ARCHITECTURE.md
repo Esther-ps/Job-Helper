@@ -8,12 +8,12 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | --- | --- | --- |
 | Presentación | `notebooks/*.ipynb` | Interfaz Jupyter prevista; solo llama a `composition.py` |
 | Aplicación | `src/job_helper/application/**` | Casos de uso; puertos `OfferSource`, `OfferScorer`, `ProfileSummarizer` |
-| Dominio | `src/job_helper/domain/**` | `JobOffer`, filtros, deduplicación, `VolumeBudget`, `HumanPacer` |
+| Dominio | `src/job_helper/domain/**` | `JobOffer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `HumanPacer` |
 | Infraestructura | `src/job_helper/infrastructure/**` | `browser/`, `ai/`, `storage/` |
-| Shared | — | Sin carpeta hasta que haga falta |
+| Shared | `src/job_helper/shared/**` | `DomainModel`, catálogo de errores |
 | Platform | — | Playwright como dependencia; no es código fuente |
 | Raíz de composición | `src/job_helper/composition.py` | Conecta adaptadores con casos de uso |
-| Pruebas | `tests/**` | Suite actual: `tests/test_import.py` y `tests/test_local_templates.py` |
+| Pruebas | `tests/**` | Import/smoke, plantillas locales, `tests/domain/` e `tests/infrastructure/` |
 | Plantillas locales | `profile.example.md`, `criteria.example.yaml` | Raíz, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
 
 ## Módulos
@@ -46,8 +46,13 @@ Funciones fábrica en `application/` cuando existan casos de uso.
 
 ## Errores de dominio
 
-- Entrega: excepciones de Python.
-- Catálogo: previsto en `domain/` cuando haya reglas.
+- Entrega: excepciones Python (`DomainError` en `job_helper.shared.errors`; `job_helper.domain.errors` reexporta).
+- Modelos de valor: Pydantic con `DomainModel` (`frozen=True`, `extra="forbid"`) en dominio; `VolumeBudget` sigue mutable en la misma ejecución.
+- Carga de criterios: `load_criteria` en `infrastructure/storage/criteria_loader.py` lee `criteria.yaml` local con PyYAML (dependencia de ejecución) y devuelve `Criteria`; fallos con `CriteriaLoadError`.
+- Catálogo: fábrica `domain_error(label, reason)` con códigos `etiqueta.razón` estables (`criteria.rubric.sum`, `volume_budget.searches.exceeded`, etc.).
+- Las exclusiones de ofertas no son errores: devuelven `OfferExclusion` con `ExclusionReason` (vetos, preferencias de modalidad o ubicación y salario bajo mínimo).
+- `text_matching` tokeniza palabras completas incluyendo tecnologías con `.`, `+` o `#` (`.NET`, `C++`, `C#`); idiomas vetados aceptan equivalencias español/inglés.
+- `RubricWeights` valida pesos no negativos y suma 100 al construirse; `validate_rubric_weights` reutiliza la misma comprobación. `DomainError` encadena la causa con `fail(..., cause=…)`.
 
 ## Verificación de fronteras
 
@@ -57,7 +62,7 @@ Funciones fábrica en `application/` cuando existan casos de uso.
 
 Contratos:
 
-1. **Capas**: `composition` → `infrastructure` → `application` → `domain` (layers).
+1. **Capas**: `composition` → `infrastructure` → `application` → `domain` → `shared` (layers).
 2. **Independencia**: `browser`, `ai` y `storage` no se importan entre sí.
 3. **Sin ecosistema LangChain** (LangChain, LangGraph, LangSmith, etc.) fuera de `infrastructure/ai`.
 4. **Sin Playwright** fuera de `infrastructure/browser`.

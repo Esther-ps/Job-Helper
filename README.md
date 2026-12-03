@@ -24,7 +24,7 @@ uv sync
 En el repositorio solo hay plantillas con datos ficticios:
 
 - `profile.md` — texto libre para el modelo.
-- `criteria.yaml` — criterios estructurados para el script (validación Pydantic en una issue posterior).
+- `criteria.yaml` — criterios estructurados para el script (validación vía `load_criteria`).
 
 Desde la raíz del proyecto, en PowerShell:
 
@@ -34,6 +34,12 @@ Copy-Item criteria.example.yaml criteria.yaml
 ```
 
 `.gitignore` deja fuera `profile.md` y `criteria.yaml`. No subas tus datos reales al repositorio.
+
+Validación de criterios:
+
+```powershell
+uv run python -c "from pathlib import Path; from job_helper.infrastructure.storage.criteria_loader import load_criteria; load_criteria(Path('criteria.example.yaml'))"
+```
 
 ## IA local (Ollama)
 

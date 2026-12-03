@@ -5,8 +5,8 @@ searches:
     roles: ["desarrollador backend"]
     # Ubicaciones geográficas de la búsqueda
     locations: ["Madrid"]
-    # Modalidad deseada para esta búsqueda
-    modality: remote
+    # Modalidades aceptadas en esta búsqueda (varias permitidas)
+    modalities: [remote]
     # Antigüedad máxima de la publicación (24 h en LinkedIn)
     posted_within: "f_TPR=r86400"
 # Límites por ejecución del flujo diario
@@ -41,8 +41,10 @@ preferences:
     minimum: 36000
     # Salario deseado
     desired: 50000
-  # Modalidad de trabajo preferida
-  modality: remote
+  # Modalidades de trabajo aceptables
+  modalities: [remote]
+  # Idiomas que la persona puede usar en el puesto (filtro positivo)
+  accepted_languages: ["español", "inglés"]
   # Rangos de tamaño de empresa aceptables (número de empleados)
   company_size:
     -
