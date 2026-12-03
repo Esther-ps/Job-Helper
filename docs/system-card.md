@@ -1,0 +1,40 @@
+<!-- setup-compliance sha256=492b3a8693ff00ccfd4be8962fa032cccf19db6feb985f33a3dd49bc9cebe3e9 -->
+# System card
+
+Fecha: 2026-12-03.
+
+## Descripción del sistema
+
+job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). v1 ofrece plantillas de perfil/criterios y prepara Playwright y Jupyter; Ollama y LangChain irán a `infrastructure/ai/` según `docs/ARCHITECTURE.md`.
+
+Fuente: README.md; pyproject.toml; docs/ARCHITECTURE.md
+
+## Uso previsto y fuera de uso
+
+- **Uso previsto:** Una persona filtra y prioriza ofertas de empleo en su propio PC.
+- **Usuarios:** Titular del repositorio (uso personal).
+- **Fuera de uso:** SaaS multiusuario, decisiones automatizadas sobre candidatos ajenos, almacenamiento centralizado de CVs.
+
+Fuente: docs/CONSTITUTION.md; entrevista (2026-12-03)
+
+## Modelos y datos
+
+Dependencias actuales: Playwright, Jupyter, Pydantic. Sin pesos propios en el repo; modelos de terceros previstos vía Ollama local. Datos de entrenamiento: no hay dataset propio versionado.
+
+Fuente: pyproject.toml; setup-compliance detect (2026-12-03)
+
+> **Hueco:** Versiones y nombres de modelos Ollama cuando se integren.
+
+## Evaluación
+
+Pruebas: `uv run pytest`. Fronteras: `uv run lint-imports`. La titular valida manualmente la lista diaria de ofertas. Sin registro local de trazas (Langfuse) activo.
+
+Fuente: README.md; tests/test_import.py
+
+## Limitaciones y riesgos
+
+Listado limitado a 0–5 ofertas; scraping y IA aún no implementados en código. Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
+
+Fuente: docs/CONSTITUTION.md; docs/ai-act.md; docs/dpia.md; docs/security.md
+
+Documento orientativo: no certifica cumplimiento ni es asesoramiento jurídico.
