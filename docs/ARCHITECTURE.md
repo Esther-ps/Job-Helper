@@ -57,10 +57,11 @@ Funciones fábrica en `application/` cuando existan casos de uso.
 
 Contratos:
 
-1. **Capas**: `infrastructure` → `application` → `domain` (layers).
+1. **Capas**: `composition` → `infrastructure` → `application` → `domain` (layers).
 2. **Independencia**: `browser`, `ai` y `storage` no se importan entre sí.
-3. **Sin LangChain/LangGraph** fuera de `infrastructure/ai`.
+3. **Sin ecosistema LangChain** (LangChain, LangGraph, LangSmith, etc.) fuera de `infrastructure/ai`.
 4. **Sin Playwright** fuera de `infrastructure/browser`.
+5. **Sin `composition`**: dominio, aplicación e infraestructura no importan la raíz de composición.
 
 ## Excepciones y decisiones
 
@@ -68,3 +69,5 @@ Contratos:
 | --- | --- | --- | --- |
 | 2026-12-01 | LangGraph | Solo `infrastructure/ai/` | Dominio y aplicación sin frameworks LLM |
 | 2026-12-01 | Fronteras | `lint-imports` en local | Sin CI todavía |
+| 2026-12-03 | Ollama | Instalación nativa en Windows, sin Docker | Herramienta local personal; menos sobrecarga que un contenedor |
+| 2026-12-03 | `criteria.yaml` | `company_trust_signals` solo en la raíz del fichero | Una sola lista para preferencias y reglas |

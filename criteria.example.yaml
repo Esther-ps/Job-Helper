@@ -19,6 +19,18 @@ limits:
   max_profiles_visited: 3
   # Umbral mínimo de encaje (0–100) para incluir una oferta en la shortlist
   fit_threshold: 70
+# Señales de confianza en la empresa (lista única; preferencias y reglas la reutilizan)
+company_trust_signals:
+  # Página de empresa verificada en LinkedIn
+  - verified_page
+  # Número de empleados publicado
+  - employee_count
+  # Antigüedad de la empresa publicada
+  - company_age
+  # Indicio de agencia de selección o consultora
+  - recruitment_agency_or_consultancy
+  # Republicación de la oferta
+  - repost
 # Preferencias que influyen en la puntuación
 preferences:
   # Ubicaciones aceptables para el puesto
@@ -43,13 +55,6 @@ preferences:
       minimum: 51
       # Máximo de empleados del rango
       maximum: 200
-  # Señales de confianza en la empresa (página verificada, número de empleados, antigüedad de la empresa, agencia de selección o consultora, republicación)
-  company_trust_signals:
-    - verified_page
-    - employee_count
-    - company_age
-    - recruitment_agency_or_consultancy
-    - repost
 # Una coincidencia descarta la oferta antes de llegar al modelo.
 exclusions:
   # Palabras prohibidas en el título de la oferta
@@ -86,10 +91,4 @@ rubric:
 rules:
   # Si la oferta no publica salario, ese criterio no penaliza.
   missing_salary_does_not_penalize: true
-  # Señales de confianza visibles en LinkedIn: página verificada, número de empleados, antigüedad de la empresa, agencia de selección o consultora, republicación
-  company_trust_signals:
-    - verified_page
-    - employee_count
-    - company_age
-    - recruitment_agency_or_consultancy
-    - repost
+  # La confianza en la empresa usa solo las señales de company_trust_signals (raíz).

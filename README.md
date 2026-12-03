@@ -11,6 +11,7 @@ Ayuda personal para buscar empleo en tu PC con Windows. La primera funcionalidad
 - [uv](https://docs.astral.sh/uv/)
 - Python **3.13** (ver `.python-version`)
 - Google Chrome (para Playwright por CDP, más adelante)
+- [Ollama](https://ollama.com/) en Windows, instalación nativa (sin Docker): el modelo de IA corre en `localhost` en tu PC
 
 ## Instalación
 
@@ -22,10 +23,21 @@ uv sync
 
 En el repositorio solo hay plantillas con datos ficticios:
 
-- Copia `profile.example.md` a `profile.md` y rellénala en local (texto libre para el modelo).
-- Copia `criteria.example.yaml` a `criteria.yaml` y rellénala en local (criterios estructurados para el script).
+- `profile.md` — texto libre para el modelo.
+- `criteria.yaml` — criterios estructurados para el script (validación Pydantic en una issue posterior).
+
+Desde la raíz del proyecto, en PowerShell:
+
+```powershell
+Copy-Item profile.example.md profile.md
+Copy-Item criteria.example.yaml criteria.yaml
+```
 
 `.gitignore` deja fuera `profile.md` y `criteria.yaml`. No subas tus datos reales al repositorio.
+
+## IA local (Ollama)
+
+Decisión del proyecto: **Ollama en Windows sin contenedor Docker**. Menos capas en una herramienta personal de un solo usuario; Playwright seguirá usando Chrome instalado en el sistema. El código que llame al modelo vivirá en `src/job_helper/infrastructure/ai/` cuando exista.
 
 ## Tests y lint
 
