@@ -6,9 +6,9 @@ dependencies:
 - repo_url: venturars/delivery-workflow
   name: delivery-workflow
   host: github.com
-  resolved_commit: a0763c06c875bcf39a511642f0ac2dbc658cdef3
-  resolved_ref: v3.0.0
-  version: 3.0.0
+  resolved_commit: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
+  resolved_ref: v3.0.1
+  version: 3.0.1
   package_type: apm_package
   deployed_files:
   - .agents/skills/assign-author
@@ -378,7 +378,7 @@ dependencies:
     .agents/skills/data-protection-guideline/assets/rgpd/articulo-9.md: sha256:7319856caa4c7c44bb7d05a87ca9ad61a3ce2f67d1336a10cc9366535af44bcf
     .agents/skills/data-protection-guideline/assets/sources.json: sha256:81e2e32189db9193b793c21456202155fb8990812c2886f798478f467b43341d
     .agents/skills/delivery-workflow/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .agents/skills/delivery-workflow/SKILL.md: sha256:d3e309314cb5af9f1c3d747082920b20a33e82240169282397f593e7cfa08384
+    .agents/skills/delivery-workflow/SKILL.md: sha256:91639f4f4b0d1bd6d5586777e95dd682e9901d9b4bac6d2bbc265d85c98d240a
     .agents/skills/docker-best-practices/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/docker-best-practices/SKILL.md: sha256:47dd96ed69a2db8d53fe4ae10dc6dab8aa293b3965c08d0adff35c7fd12e6c4d
     .agents/skills/docker-best-practices/assets/Dockerfile.template: sha256:89598ffef9f0a9e197c8577a2abc3b0a94c2f32cb8967b725f3a5ec5b6378594
@@ -405,25 +405,25 @@ dependencies:
     .agents/skills/interview-with-repo/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/interview-with-repo/SKILL.md: sha256:6251f6b77b11d2a04a79079a4443af0f60e7aaa15190ae1a35ba26570f1bc1e0
     .agents/skills/issue-spec/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .agents/skills/issue-spec/SKILL.md: sha256:1f7164ac3155f52ece86063eecf6d38e1e074d88a659770df174dbde74ea09ac
-    .agents/skills/issue-spec/assets/plan.md: sha256:629efb7eca9011363c370dd6a69b1d17bba87456535d61b752ef60d2c4db1e0d
+    .agents/skills/issue-spec/SKILL.md: sha256:2870492ba69698211a4f22c7dfca792688178d88f585c41ec0a5aede002046b4
+    .agents/skills/issue-spec/assets/plan.md: sha256:c31c32ee190f58caf5706ae32893ac830d105cc2305e644348e214105064fdee
     .agents/skills/issue-spec/assets/spec-lite.md: sha256:2719a59ccf4a9a36871d813cf0ae2b7cd1420f41cb5ebf445aedb65802f9acd4
     .agents/skills/issue-spec/assets/spec.md: sha256:599224f420f80b066bbaf46cc39f65c7589aa3a88f0f0563692bd9c830a71e2c
     .agents/skills/issue-spec/assets/tasks.md: sha256:3b65a97b09401fef997d2a6024fbe435ae2f595cb2abcbf1682e68a6fd64b4e6
     .agents/skills/issue-spec/scripts/gh.sh: sha256:e932a31f01873bc5b3aa94603a66568bb5a965ff138426a2c91dce6b2af46f4a
     .agents/skills/issue-spec/scripts/gitlab.mjs: sha256:db290fd9cf740dc955aac5eca35298f5cfa7d65649b725bc038b07867cfa9049
-    .agents/skills/issue-spec/scripts/issue-spec.mjs: sha256:5c8febbe5009a88ddca5a21e4f2d33eb6216251c4bad8eef257ce3bd39db0aa6
+    .agents/skills/issue-spec/scripts/issue-spec.mjs: sha256:d05bb6a130d45fbce450ccb5730d318fb0ad89d7532380f742876ac4824b06a5
     .agents/skills/launch-push/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/launch-push/SKILL.md: sha256:289c075adc357a4a3e46ec8d07d8ce430a6a63e19ed376dc3a7a43549f9d65f9
     .agents/skills/launch-push/scripts/launch-push.sh: sha256:b0926ff8fe7ceb72f528237d8fa8e6f09562666573515e71edcee717d26d9c3e
     .agents/skills/layered-architecture-guideline/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .agents/skills/layered-architecture-guideline/SKILL.md: sha256:848f432d404e6ed9ab845618f6980b42877320c48d1ae9c36e50440ecc178d3d
-    .agents/skills/layered-architecture-guideline/assets/ARCHITECTURE.template.md: sha256:1d69fe0dd968be9222456eb7b7cdf55fcef94d4de561c6ca4308df8191c1d9f0
-    .agents/skills/layered-architecture-guideline/assets/layered-architecture-guide.md: sha256:1e92200a2573137387484ba7363bdce932a1c0fd17caa4cb028e9712c2f92d9f
+    .agents/skills/layered-architecture-guideline/SKILL.md: sha256:d0b2ec4af54e1df47b41961f8e4655e2f843cf0cf45801ad7f8722634e7dcb17
+    .agents/skills/layered-architecture-guideline/assets/ARCHITECTURE.template.md: sha256:a4e1186467c8faa2ac7885f42cd354dddd1fd7363c348697a344b2e1fd8684f5
+    .agents/skills/layered-architecture-guideline/assets/layered-architecture-guide.md: sha256:a1f46b35e9fd0162072cb661b0ce73e9bf09108ad3fad7f91a0b4445bc27be5b
     .agents/skills/layered-architecture-guideline/references/errors.md: sha256:2644fbfb1e38760223a85bc52c56281faea161ed2c19312b674feb02a3791329
     .agents/skills/layered-architecture-guideline/references/flow-and-validation.md: sha256:f2f81cfc20ac9784c1acb81b02fdd4d92e3e2052d81131d6b2e592afde9397e2
     .agents/skills/layered-architecture-guideline/references/frameworks.md: sha256:317bf35bbd96897ad905ac2c07b9f7b412bfe537b93fdf2fe50e37dbbc168d3a
-    .agents/skills/layered-architecture-guideline/references/names-and-folders.md: sha256:3937f1713bbcf593c39d59f0faca2197716f017698459ccc81486eb6842cf7bd
+    .agents/skills/layered-architecture-guideline/references/names-and-folders.md: sha256:da7e10574a5cbeb315e1225cad2519f4dc4d58676ab6a86eb4fdeb702b1cf8c8
     .agents/skills/layered-architecture-guideline/references/paradigm-and-signatures.md: sha256:c749423fae9b801c148c7b1c9b7f386aefbfbe353a7c0966e133ad15ce087169
     .agents/skills/layered-architecture-guideline/references/tests.md: sha256:557ffc89ed33a76ae28ae8034ff568302d36e97bf1670e4bd749bfbc630c20ec
     .agents/skills/link-pr-to-issue/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
@@ -544,10 +544,10 @@ dependencies:
     .agents/skills/setup-docs-rag/scripts/setup-docs-rag.mjs: sha256:efc891e8308565926fe8a3fdb9810c1c47d0d6350efd57189c18f75ad47ee856
     .agents/skills/setup-langfuse/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/setup-langfuse/SKILL.md: sha256:46a756ee7926e592fac6eb61941c235daeb4c2b00f66f44b04781891f55f2956
-    .agents/skills/setup-langfuse/assets/adapter-design.json: sha256:ad3398a2be6d583c87e103913e3aaa02985c594040209cde3a0d09fdbebe440f
+    .agents/skills/setup-langfuse/assets/adapter-design.json: sha256:a917f9dddf6473767c104b202b5bb789883028457ce537784dfd5e0b05c0c509
     .agents/skills/setup-langfuse/assets/langfuse/docker-compose.yml: sha256:23a452d41f0d8b7422dcafd6fbee9c756a896cdeefae3cab050fbded5579da37
-    .agents/skills/setup-langfuse/assets/opencode-plugin/index.ts: sha256:73d154cb036e2e30cfc54c68704e4237002f92ebf9f25226e1c787df8d0198ed
-    .agents/skills/setup-langfuse/assets/telemetry-capability-matrix.json: sha256:c8eddb35a3a66a44d87b4db3e33776e434b75e504967a49f64e51d2c7004036d
+    .agents/skills/setup-langfuse/assets/opencode-plugin/index.ts: sha256:aa5aee07e5a0b9bbace79c946d4c16972c11a00a3141678a9e9ea2000ea111d8
+    .agents/skills/setup-langfuse/assets/telemetry-capability-matrix.json: sha256:c5fa2f8c5fe57156fff5d64a6c41c4563e75f23dbf2bcd847c837a41769e6f3a
     .agents/skills/setup-langfuse/scripts/eval.mjs: sha256:b11ac7a13db949923a670e1e8cc6c3db611c0843740f26b0501dac2da83d35e0
     .agents/skills/setup-langfuse/scripts/setup-langfuse.mjs: sha256:b4555e2aeba67afa5c03acaa5090f29068f73d48e71e3a44b104f91ec71e2bbd
     .agents/skills/setup-langfuse/scripts/telemetry/adapters/claude.mjs: sha256:822479c9a76912050243b2388e6af7e384904db0b4a457687a20b66db8d5eb48
@@ -565,23 +565,23 @@ dependencies:
     .agents/skills/setup-simple-mode/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/setup-simple-mode/SKILL.md: sha256:c307883c11a15bf44bddb498d00381407d05bab286313e333c17674b2adf335d
     .agents/skills/setup-simple-mode/scripts/setup-simple-mode.sh: sha256:73eaa2d7fbd9a8a77342b25fca367002891c8a9a7f8b4146bfa0e0354b9f049d
-    .cursor/agents/code-developer.md: sha256:5daa818da5fea3c7d5c36db64c92d17306004239981463c0318e05feef25893d
+    .cursor/agents/code-developer.md: sha256:d6b141bb614195f598bc9c3c51a3bd306aaa1b8815da8e242fe6d93e1132e83e
     .cursor/agents/code-tester.md: sha256:c3b8d172daa62c78f90162d2d48c359393fc99306fe9da0e05eda87e542b5f9a
-    .cursor/agents/concept-developer.md: sha256:d8846b6eeb3484242043b01f2e3979361bd28951d46885a43429bb36ec13874a
+    .cursor/agents/concept-developer.md: sha256:0ffff7f7f3cedd398ef855dbd6eaa805ff8b9a548cb3ab0ffb5d5fdc423d3973
     .cursor/agents/concept-tester.md: sha256:e2b9c6ce34759274cf029f9bc8b2c60acbcc40d664847c15d14202c2623a1e04
     .cursor/agents/legal-advisor.md: sha256:03630dde47470f81085af45e6f8d0ccd3c8b6df8b746d6f057fd52298105348b
     .cursor/agents/pr-judge.md: sha256:ae95baad8b6982e251b6c46902428658b8e32514e04925c874c960679d451e9a
     .cursor/agents/pr-reviewer.md: sha256:b95d9d37ac16576c37c7c7163f7098311c81fe65cb05d89a6b70e33e4d17b5c8
     .cursor/agents/pr-second-reviewer.md: sha256:4ac98a4442d4c7772583923b8aa790ed825ddc8051368e4edb5d2556d75399db
-  content_hash: sha256:5072c45c03bdd4b363bfbab631b36bf6e20ac1124fb4afe7a992bbb4e252b2f5
+  content_hash: sha256:20bb5aacb4aec073ed5f2f06c883bc71076b9bd7750e0e57411e88c5e6f028da
   package_targets:
   - claude
   - codex
   - cursor
   - opencode
-  constraint: 3.0.0
-  resolved_tag: v3.0.0
-  resolved_at: '2026-12-03T08:51:05+00:00'
+  constraint: 3.0.1
+  resolved_tag: v3.0.1
+  resolved_at: '2026-12-03T10:50:24+00:00'
   carried_licenses:
   - path: .apm/skills/assign-author/LICENSE
     source: LICENSE
@@ -697,8 +697,8 @@ dependencies:
 - repo_url: venturars/delivery-workflow
   name: delivery-workflow-cycle-guard-claude
   host: github.com
-  resolved_commit: a0763c06c875bcf39a511642f0ac2dbc658cdef3
-  resolved_ref: a0763c06c875bcf39a511642f0ac2dbc658cdef3
+  resolved_commit: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
+  resolved_ref: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
   version: 0.0.0
   virtual_path: cycle-guard-claude
   is_virtual: true
@@ -708,11 +708,15 @@ dependencies:
   content_hash: sha256:1de99332b61261c10e65a143ea5cfb16cbed948a47f14b48e00e6f42466255da
   package_targets:
   - claude
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 - repo_url: venturars/delivery-workflow
   name: delivery-workflow-cycle-guard-codex
   host: github.com
-  resolved_commit: a0763c06c875bcf39a511642f0ac2dbc658cdef3
-  resolved_ref: a0763c06c875bcf39a511642f0ac2dbc658cdef3
+  resolved_commit: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
+  resolved_ref: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
   version: 0.0.0
   virtual_path: cycle-guard-codex
   is_virtual: true
@@ -722,11 +726,15 @@ dependencies:
   content_hash: sha256:fd8459760399a1e93d8ab2a1c0d14493a8a7cc1fea3de5a58d47db80a35e813d
   package_targets:
   - codex
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 - repo_url: venturars/delivery-workflow
   name: delivery-workflow-cycle-guard-cursor
   host: github.com
-  resolved_commit: a0763c06c875bcf39a511642f0ac2dbc658cdef3
-  resolved_ref: a0763c06c875bcf39a511642f0ac2dbc658cdef3
+  resolved_commit: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
+  resolved_ref: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
   version: 0.0.0
   virtual_path: cycle-guard-cursor
   is_virtual: true
@@ -742,11 +750,15 @@ dependencies:
   content_hash: sha256:978dea1d149867cf3d38491015dbe1a4d4e56e1c122a4f66c12f89fda6a00b90
   package_targets:
   - cursor
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 - repo_url: venturars/delivery-workflow
   name: delivery-workflow-opencode-commands
   host: github.com
-  resolved_commit: a0763c06c875bcf39a511642f0ac2dbc658cdef3
-  resolved_ref: a0763c06c875bcf39a511642f0ac2dbc658cdef3
+  resolved_commit: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
+  resolved_ref: dc16ba8ae8a3830a915ad7beb2ec0781d395f60e
   version: 0.0.0
   virtual_path: opencode-commands
   is_virtual: true
@@ -756,6 +768,10 @@ dependencies:
   content_hash: sha256:7d458896ace5cdc65a103a4072e18087068cbd36fa61220aab375c83d00fd7f4
   package_targets:
   - opencode
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 deployments:
 - kind: project-relative
   target: cursor
@@ -1449,7 +1465,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:d3e309314cb5af9f1c3d747082920b20a33e82240169282397f593e7cfa08384
+  content_hash: sha256:91639f4f4b0d1bd6d5586777e95dd682e9901d9b4bac6d2bbc265d85c98d240a
 - kind: project-relative
   target: cursor
   value: .agents/skills/docker-best-practices
@@ -1755,7 +1771,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:1f7164ac3155f52ece86063eecf6d38e1e074d88a659770df174dbde74ea09ac
+  content_hash: sha256:2870492ba69698211a4f22c7dfca792688178d88f585c41ec0a5aede002046b4
 - kind: project-relative
   target: cursor
   value: .agents/skills/issue-spec/assets/plan.md
@@ -1764,7 +1780,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:629efb7eca9011363c370dd6a69b1d17bba87456535d61b752ef60d2c4db1e0d
+  content_hash: sha256:c31c32ee190f58caf5706ae32893ac830d105cc2305e644348e214105064fdee
 - kind: project-relative
   target: cursor
   value: .agents/skills/issue-spec/assets/spec-lite.md
@@ -1818,7 +1834,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:5c8febbe5009a88ddca5a21e4f2d33eb6216251c4bad8eef257ce3bd39db0aa6
+  content_hash: sha256:d05bb6a130d45fbce450ccb5730d318fb0ad89d7532380f742876ac4824b06a5
 - kind: project-relative
   target: cursor
   value: .agents/skills/launch-push
@@ -1881,7 +1897,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:848f432d404e6ed9ab845618f6980b42877320c48d1ae9c36e50440ecc178d3d
+  content_hash: sha256:d0b2ec4af54e1df47b41961f8e4655e2f843cf0cf45801ad7f8722634e7dcb17
 - kind: project-relative
   target: cursor
   value: .agents/skills/layered-architecture-guideline/assets/ARCHITECTURE.template.md
@@ -1890,7 +1906,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:1d69fe0dd968be9222456eb7b7cdf55fcef94d4de561c6ca4308df8191c1d9f0
+  content_hash: sha256:a4e1186467c8faa2ac7885f42cd354dddd1fd7363c348697a344b2e1fd8684f5
 - kind: project-relative
   target: cursor
   value: .agents/skills/layered-architecture-guideline/assets/layered-architecture-guide.md
@@ -1899,7 +1915,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:1e92200a2573137387484ba7363bdce932a1c0fd17caa4cb028e9712c2f92d9f
+  content_hash: sha256:a1f46b35e9fd0162072cb661b0ce73e9bf09108ad3fad7f91a0b4445bc27be5b
 - kind: project-relative
   target: cursor
   value: .agents/skills/layered-architecture-guideline/references/errors.md
@@ -1935,7 +1951,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:3937f1713bbcf593c39d59f0faca2197716f017698459ccc81486eb6842cf7bd
+  content_hash: sha256:da7e10574a5cbeb315e1225cad2519f4dc4d58676ab6a86eb4fdeb702b1cf8c8
 - kind: project-relative
   target: cursor
   value: .agents/skills/layered-architecture-guideline/references/paradigm-and-signatures.md
@@ -3186,7 +3202,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:ad3398a2be6d583c87e103913e3aaa02985c594040209cde3a0d09fdbebe440f
+  content_hash: sha256:a917f9dddf6473767c104b202b5bb789883028457ce537784dfd5e0b05c0c509
 - kind: project-relative
   target: cursor
   value: .agents/skills/setup-langfuse/assets/langfuse/docker-compose.yml
@@ -3204,7 +3220,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:73d154cb036e2e30cfc54c68704e4237002f92ebf9f25226e1c787df8d0198ed
+  content_hash: sha256:aa5aee07e5a0b9bbace79c946d4c16972c11a00a3141678a9e9ea2000ea111d8
 - kind: project-relative
   target: cursor
   value: .agents/skills/setup-langfuse/assets/telemetry-capability-matrix.json
@@ -3213,7 +3229,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:c8eddb35a3a66a44d87b4db3e33776e434b75e504967a49f64e51d2c7004036d
+  content_hash: sha256:c5fa2f8c5fe57156fff5d64a6c41c4563e75f23dbf2bcd847c837a41769e6f3a
 - kind: project-relative
   target: cursor
   value: .agents/skills/setup-langfuse/scripts/eval.mjs
@@ -3384,7 +3400,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:5daa818da5fea3c7d5c36db64c92d17306004239981463c0318e05feef25893d
+  content_hash: sha256:d6b141bb614195f598bc9c3c51a3bd306aaa1b8815da8e242fe6d93e1132e83e
 - kind: project-relative
   target: cursor
   value: .cursor/agents/code-tester.md
@@ -3402,7 +3418,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:d8846b6eeb3484242043b01f2e3979361bd28951d46885a43429bb36ec13874a
+  content_hash: sha256:0ffff7f7f3cedd398ef855dbd6eaa805ff8b9a548cb3ab0ffb5d5fdc423d3973
 - kind: project-relative
   target: cursor
   value: .cursor/agents/concept-tester.md

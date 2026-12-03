@@ -10,7 +10,7 @@ targets:
   - cursor
 dependencies:
   apm:
-    - venturars/delivery-workflow#3.0.0
+    - venturars/delivery-workflow#3.0.1
   mcp: []
 includes: auto
 scripts: {}
