@@ -19,7 +19,7 @@ def test_load_criteria_example_file() -> None:
     criteria = load_criteria(EXAMPLE)
     assert isinstance(criteria, Criteria)
     search = criteria.searches[0]
-    assert search.modalities == (WorkModality.REMOTE,)
+    assert search.modalities == (WorkModality.REMOTE, WorkModality.HYBRID)
     assert criteria.accepted_languages == ("español", "inglés")
     assert criteria.preferences.primary_modality is WorkModality.REMOTE
     assert (
@@ -65,14 +65,43 @@ def test_load_criteria_invalid_rubric(tmp_path: Path) -> None:
     assert exc_info.value.code == "criteria.rubric.sum"
 
 
-def test_load_criteria_rejects_limits_above_hard_cap(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("needle", "replacement", "expected_code"),
+    [
+        ("max_searches: 3", "max_searches: 99", "criteria.limits.max_searches"),
+        (
+            "max_offers_opened: 30",
+            "max_offers_opened: 31",
+            "criteria.limits.max_offers_opened",
+        ),
+        (
+            "max_profiles_visited: 3",
+            "max_profiles_visited: 4",
+            "criteria.limits.max_profiles_visited",
+        ),
+    ],
+)
+def test_load_criteria_rejects_limits_above_hard_cap(
+    tmp_path: Path, needle: str, replacement: str, expected_code: str
+) -> None:
+    path = tmp_path / "criteria.yaml"
+    path.write_text(
+        EXAMPLE.read_text(encoding="utf-8").replace(needle, replacement),
+        encoding="utf-8",
+    )
+    with pytest.raises(DomainError) as exc_info:
+        load_criteria(path)
+    assert exc_info.value.code == expected_code
+
+
+def test_load_criteria_rejects_negative_limit(tmp_path: Path) -> None:
     path = tmp_path / "criteria.yaml"
     path.write_text(
         EXAMPLE.read_text(encoding="utf-8").replace(
-            "max_searches: 3", "max_searches: 99"
+            "max_searches: 3", "max_searches: -1"
         ),
         encoding="utf-8",
     )
     with pytest.raises(DomainError) as exc_info:
         load_criteria(path)
-    assert exc_info.value.code == "criteria.limits.max_searches"
+    assert exc_info.value.code == "criteria.limits.invalid"

@@ -123,7 +123,7 @@ def test_criteria_example_matches_contract() -> None:
 
     data = yaml.safe_load(raw)
     search = data["searches"][0]
-    assert search["modalities"] == ["remote"]
+    assert search["modalities"] == ["remote", "hybrid"]
     assert search["posted_within"] == "f_TPR=r86400"
 
     limits = data["limits"]

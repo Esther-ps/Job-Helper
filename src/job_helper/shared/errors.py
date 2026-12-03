@@ -45,6 +45,9 @@ _MESSAGES: Final = {
     "criteria.limits.max_profiles_visited": (
         "El límite de perfiles visitados no puede superar el tope duro de la ejecución"
     ),
+    "criteria.limits.invalid": (
+        "Los límites de ejecución y el umbral de encaje deben ser no negativos"
+    ),
     "volume_budget.searches.exceeded": (
         "Se alcanzó el límite de búsquedas de la ejecución"
     ),

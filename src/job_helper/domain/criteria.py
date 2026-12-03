@@ -41,12 +41,22 @@ class ExecutionLimits(DomainModel):
 
     @model_validator(mode="after")
     def _enforce_hard_caps(self) -> ExecutionLimits:
-        if self.max_searches > HARD_MAX_SEARCHES:
-            raise domain_error("criteria.limits", "max_searches")
-        if self.max_offers_opened > HARD_MAX_OFFERS_OPENED:
-            raise domain_error("criteria.limits", "max_offers_opened")
-        if self.max_profiles_visited > HARD_MAX_PROFILES_VISITED:
-            raise domain_error("criteria.limits", "max_profiles_visited")
+        checks = (
+            ("max_searches", self.max_searches, HARD_MAX_SEARCHES),
+            ("max_offers_opened", self.max_offers_opened, HARD_MAX_OFFERS_OPENED),
+            (
+                "max_profiles_visited",
+                self.max_profiles_visited,
+                HARD_MAX_PROFILES_VISITED,
+            ),
+        )
+        for _name, value, hard_max in checks:
+            if value < 0:
+                raise domain_error("criteria.limits", "invalid")
+            if value > hard_max:
+                raise domain_error("criteria.limits", _name)
+        if self.fit_threshold < 0:
+            raise domain_error("criteria.limits", "invalid")
         return self
 
 
