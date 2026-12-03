@@ -51,6 +51,23 @@ def test_detect_risk_no_devuelve_senal_ante_una_pagina_normal() -> None:
         assert detect_risk(url=url, title=title) is None
 
 
+def test_detect_risk_no_marca_falsos_positivos_por_subcadena_en_titulo() -> None:
+    assert (
+        detect_risk(
+            url="https://www.linkedin.com/jobs/search/",
+            title="Account unrestricted",
+        )
+        is None
+    )
+    assert (
+        detect_risk(
+            url="https://www.linkedin.com/jobs/search/",
+            title="Assignment overview",
+        )
+        is None
+    )
+
+
 def test_detect_risk_prioriza_captcha_sobre_las_demas_senales() -> None:
     captcha = detect_risk(
         url="https://www.linkedin.com/checkpoint/login",

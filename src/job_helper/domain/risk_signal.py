@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 
 CAPTCHA_URL_MARKERS = ("/checkpoint",)
@@ -22,7 +23,9 @@ class RiskSignal(StrEnum):
 
 
 def _contains_any(markers: tuple[str, ...], text: str) -> bool:
-    return any(marker in text for marker in markers)
+    return any(
+        re.search(rf"\b{re.escape(marker)}\b", text) is not None for marker in markers
+    )
 
 
 def detect_risk(*, url: str, title: str) -> RiskSignal | None:
