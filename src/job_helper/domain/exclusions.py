@@ -136,13 +136,6 @@ def find_exclusion(offer: JobOffer, criteria: Criteria) -> OfferExclusion | None
         return hit
 
     preferences = criteria.preferences
-    primary = preferences.primary_modality
-    if offer.modality is not WorkModality.UNKNOWN and offer.modality is not primary:
-        return OfferExclusion(
-            reason=ExclusionReason.PREFERRED_MODALITY,
-            matched_term=primary.value,
-        )
-
     if (
         offer.modality is not WorkModality.REMOTE
         and preferences.locations

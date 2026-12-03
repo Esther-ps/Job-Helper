@@ -183,28 +183,43 @@ def validate_rubric_weights(rubric: RubricWeights) -> None:
     RubricWeights.model_validate(rubric.model_dump())
 
 
+def _normalize_search_entry(entry: dict) -> dict:
+    normalized = dict(entry)
+    if "modalities" in normalized:
+        normalized.pop("modality", None)
+    elif "modality" in normalized:
+        legacy = normalized.pop("modality")
+        normalized["modalities"] = (
+            legacy if isinstance(legacy, list | tuple) else (legacy,)
+        )
+    return normalized
+
+
+def _normalize_preferences_raw(preferences_raw: dict) -> dict:
+    normalized = dict(preferences_raw)
+    if "primary_modality" not in normalized:
+        if "modalities" in normalized:
+            modalities = normalized.get("modalities")
+            if isinstance(modalities, list | tuple) and modalities:
+                normalized["primary_modality"] = modalities[0]
+        elif "modality" in normalized:
+            normalized["primary_modality"] = normalized.get("modality")
+    normalized.pop("accepted_languages", None)
+    normalized.pop("modalities", None)
+    normalized.pop("modality", None)
+    return normalized
+
+
 def criteria_from_mapping(data: dict) -> Criteria:
     """Construye Criteria desde un dict ya parseado (p. ej. YAML)."""
     searches_raw = data.get("searches", ())
-    searches: list[dict] = []
-    for item in searches_raw:
-        entry = dict(item)
-        if "modalities" not in entry and "modality" in entry:
-            entry["modalities"] = (entry.pop("modality"),)
-        searches.append(entry)
+    searches = [_normalize_search_entry(dict(item)) for item in searches_raw]
 
-    preferences_raw = dict(data.get("preferences", {}))
-    if "primary_modality" not in preferences_raw:
-        if "modalities" in preferences_raw:
-            modalities = preferences_raw.pop("modalities")
-            if isinstance(modalities, list | tuple) and modalities:
-                preferences_raw["primary_modality"] = modalities[0]
-        elif "modality" in preferences_raw:
-            preferences_raw["primary_modality"] = preferences_raw.pop("modality")
-
+    preferences_dict = dict(data.get("preferences", {}))
     accepted_languages = data.get("accepted_languages")
     if accepted_languages is None:
-        accepted_languages = preferences_raw.pop("accepted_languages", ())
+        accepted_languages = preferences_dict.get("accepted_languages", ())
+    preferences_raw = _normalize_preferences_raw(preferences_dict)
 
     if "company_trust_signals" in data:
         trust_signals = data["company_trust_signals"]

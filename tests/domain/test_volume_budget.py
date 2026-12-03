@@ -1,5 +1,6 @@
 """Presupuesto de volumen por ejecución."""
 
+import pydantic
 import pytest
 
 from job_helper.domain.criteria import ExecutionLimits
@@ -25,7 +26,23 @@ def test_volume_budget_allows_up_to_limit() -> None:
     )
     budget = VolumeBudget(limits=limits)
     budget = budget.consume_search()
-    budget.consume_search()
+    budget = budget.consume_search()
+    assert budget.searches_used == 2
+
+
+def test_volume_budget_consume_returns_new_instance() -> None:
+    limits = ExecutionLimits(
+        max_searches=2,
+        max_offers_opened=1,
+        max_profiles_visited=1,
+        fit_threshold=70,
+    )
+    original = VolumeBudget(limits=limits)
+    updated = original.consume_search()
+    assert original.searches_used == 0
+    assert updated.searches_used == 1
+    with pytest.raises(pydantic.ValidationError):
+        updated.searches_used = 9  # type: ignore[misc]
 
 
 def test_volume_budget_raises_when_searches_exceeded() -> None:

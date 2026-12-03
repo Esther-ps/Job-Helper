@@ -199,6 +199,28 @@ def test_criteria_from_mapping_accepts_languages_at_root() -> None:
     assert criteria.accepted_languages == ("español",)
 
 
+def test_criteria_from_mapping_transitional_coexisting_legacy_and_new_fields() -> None:
+    payload = _minimal_criteria_payload()
+    payload["accepted_languages"] = ["español", "inglés"]
+    prefs = dict(payload["preferences"])
+    prefs["accepted_languages"] = ["alemán"]
+    prefs["primary_modality"] = "remote"
+    prefs["modalities"] = ["hybrid"]
+    prefs["modality"] = "onsite"
+    payload["preferences"] = prefs
+    entry = dict(payload["searches"][0])
+    entry["modalities"] = ["remote", "hybrid"]
+    entry["modality"] = "onsite"
+    payload["searches"] = [entry]
+    criteria = criteria_from_mapping(payload)
+    assert criteria.accepted_languages == ("español", "inglés")
+    assert criteria.preferences.primary_modality is WorkModality.REMOTE
+    assert criteria.searches[0].modalities == (
+        WorkModality.REMOTE,
+        WorkModality.HYBRID,
+    )
+
+
 def test_domain_model_lives_in_domain_not_shared() -> None:
     from job_helper.domain.model import DomainModel
 

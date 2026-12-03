@@ -105,3 +105,30 @@ def test_load_criteria_rejects_negative_limit(tmp_path: Path) -> None:
     with pytest.raises(DomainError) as exc_info:
         load_criteria(path)
     assert exc_info.value.code == "criteria.limits.invalid"
+
+
+def test_load_criteria_transitional_yaml_with_legacy_keys(tmp_path: Path) -> None:
+    raw = EXAMPLE.read_text(encoding="utf-8")
+    legacy_block = (
+        "  primary_modality: remote\n"
+        "  modalities: [onsite]\n"
+        "  modality: hybrid\n"
+        '  accepted_languages: ["alemán"]\n'
+    )
+    raw = raw.replace(
+        "  primary_modality: remote\n",
+        legacy_block,
+    )
+    raw = raw.replace(
+        "    modalities: [remote, hybrid]\n",
+        "    modalities: [remote, hybrid]\n    modality: onsite\n",
+    )
+    path = tmp_path / "criteria.yaml"
+    path.write_text(raw, encoding="utf-8")
+    criteria = load_criteria(path)
+    assert criteria.accepted_languages == ("español", "inglés")
+    assert criteria.preferences.primary_modality is WorkModality.REMOTE
+    assert criteria.searches[0].modalities == (
+        WorkModality.REMOTE,
+        WorkModality.HYBRID,
+    )
