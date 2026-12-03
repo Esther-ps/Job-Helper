@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import StrEnum
 
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.language_equivalences import text_requires_language
+from job_helper.domain.language_equivalences import (
+    find_unaccepted_language,
+    text_requires_language,
+)
 from job_helper.domain.text_matching import (
     contains_whole_phrase,
     normalized_equals,
 )
+from job_helper.shared.model import DomainModel
 
 
 class ExclusionReason(StrEnum):
@@ -19,6 +22,7 @@ class ExclusionReason(StrEnum):
     DESCRIPTION_WORD = "description_word"
     TECHNOLOGY = "technology"
     REQUIRED_LANGUAGE = "required_language"
+    UNACCEPTED_LANGUAGE = "unaccepted_language"
     SENIORITY = "seniority"
     COMPANY = "company"
     SECTOR = "sector"
@@ -29,8 +33,7 @@ class ExclusionReason(StrEnum):
     SALARY = "salary"
 
 
-@dataclass(frozen=True, slots=True)
-class OfferExclusion:
+class OfferExclusion(DomainModel):
     reason: ExclusionReason
     matched_term: str
 
@@ -79,6 +82,16 @@ def find_exclusion(offer: JobOffer, criteria: Criteria) -> OfferExclusion | None
     ):
         return hit
 
+    preferences = criteria.preferences
+    if preferences.accepted_languages:
+        if term := find_unaccepted_language(
+            text_for_languages, preferences.accepted_languages
+        ):
+            return OfferExclusion(
+                reason=ExclusionReason.UNACCEPTED_LANGUAGE,
+                matched_term=term,
+            )
+
     if hit := _first_match(
         exclusions.seniority,
         ExclusionReason.SENIORITY,
@@ -123,14 +136,15 @@ def find_exclusion(offer: JobOffer, criteria: Criteria) -> OfferExclusion | None
     ):
         return hit
 
-    preferences = criteria.preferences
+    preferred_modalities = preferences.modalities
     if (
         offer.modality is not WorkModality.UNKNOWN
-        and offer.modality is not preferences.modality
+        and preferred_modalities
+        and offer.modality not in preferred_modalities
     ):
         return OfferExclusion(
             reason=ExclusionReason.PREFERRED_MODALITY,
-            matched_term=preferences.modality.value,
+            matched_term=preferred_modalities[0].value,
         )
 
     if (

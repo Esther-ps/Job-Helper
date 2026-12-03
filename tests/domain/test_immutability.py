@@ -1,7 +1,6 @@
 """Inmutabilidad de modelos de valor del dominio."""
 
-from dataclasses import FrozenInstanceError
-
+import pydantic
 import pytest
 
 from job_helper.domain.criteria import RubricWeights
@@ -26,7 +25,7 @@ def _offer() -> JobOffer:
 
 def test_job_offer_is_frozen() -> None:
     offer = _offer()
-    with pytest.raises(FrozenInstanceError):
+    with pytest.raises(pydantic.ValidationError):
         offer.title = "otro"  # type: ignore[misc]
 
 
@@ -39,5 +38,5 @@ def test_rubric_weights_is_frozen() -> None:
         company_trust=15,
         company_size=10,
     )
-    with pytest.raises(FrozenInstanceError):
+    with pytest.raises(pydantic.ValidationError):
         rubric.salary = 0  # type: ignore[misc]

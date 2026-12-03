@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from job_helper.domain.exclusions import ExclusionReason, find_exclusion
 from job_helper.domain.job_offer import JobOffer, WorkModality
 
@@ -61,9 +59,12 @@ def test_missing_salary_not_excluded_by_salary(example_criteria) -> None:
 
 
 def test_location_exclusion(example_criteria) -> None:
-    criteria = replace(
-        example_criteria,
-        exclusions=replace(example_criteria.exclusions, locations=("Barcelona",)),
+    criteria = example_criteria.model_copy(
+        update={
+            "exclusions": example_criteria.exclusions.model_copy(
+                update={"locations": ("Barcelona",)}
+            )
+        }
     )
     offer = _base_offer(location="Híbrido en Barcelona centro")
     result = find_exclusion(offer, criteria)
@@ -121,9 +122,12 @@ def test_required_language_english_alias(example_criteria) -> None:
     result = find_exclusion(offer, example_criteria)
     assert result is None
 
-    criteria = replace(
-        example_criteria,
-        exclusions=replace(example_criteria.exclusions, required_languages=("inglés",)),
+    criteria = example_criteria.model_copy(
+        update={
+            "exclusions": example_criteria.exclusions.model_copy(
+                update={"required_languages": ("inglés",)}
+            )
+        }
     )
     result = find_exclusion(offer, criteria)
     assert result is not None
@@ -131,9 +135,12 @@ def test_required_language_english_alias(example_criteria) -> None:
 
 
 def test_technology_csharp_in_title(example_criteria) -> None:
-    criteria = replace(
-        example_criteria,
-        exclusions=replace(example_criteria.exclusions, technologies=("C#",)),
+    criteria = example_criteria.model_copy(
+        update={
+            "exclusions": example_criteria.exclusions.model_copy(
+                update={"technologies": ("C#",)}
+            )
+        }
     )
     offer = _base_offer(title="Backend C#", description="APIs")
     result = find_exclusion(offer, criteria)
@@ -149,9 +156,12 @@ def test_preferred_modality_exclusion(example_criteria) -> None:
 
 
 def test_preferred_location_exclusion_non_remote(example_criteria) -> None:
-    criteria = replace(
-        example_criteria,
-        preferences=replace(example_criteria.preferences, modality=WorkModality.HYBRID),
+    criteria = example_criteria.model_copy(
+        update={
+            "preferences": example_criteria.preferences.model_copy(
+                update={"modalities": (WorkModality.HYBRID,)}
+            )
+        }
     )
     offer = _base_offer(modality=WorkModality.HYBRID, location="Valencia")
     result = find_exclusion(offer, criteria)
@@ -167,3 +177,24 @@ def test_remote_offer_kept_despite_other_location(example_criteria) -> None:
 def test_unknown_modality_skips_preferred_modality_check(example_criteria) -> None:
     offer = _base_offer(modality=WorkModality.UNKNOWN, location="Madrid")
     assert find_exclusion(offer, example_criteria) is None
+
+
+def test_unaccepted_language_exclusion(example_criteria) -> None:
+    offer = _base_offer(description="Se requiere francés nativo para el puesto")
+    result = find_exclusion(offer, example_criteria)
+    assert result is not None
+    from job_helper.domain.exclusions import ExclusionReason
+
+    assert result.reason is ExclusionReason.UNACCEPTED_LANGUAGE
+
+
+def test_multiple_preferred_modalities_accepts_hybrid(example_criteria) -> None:
+    criteria = example_criteria.model_copy(
+        update={
+            "preferences": example_criteria.preferences.model_copy(
+                update={"modalities": (WorkModality.REMOTE, WorkModality.HYBRID)}
+            )
+        }
+    )
+    offer = _base_offer(modality=WorkModality.HYBRID, location="Madrid")
+    assert find_exclusion(offer, criteria) is None

@@ -2,50 +2,72 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from pydantic import field_validator, model_validator
 
-from job_helper.domain.errors import domain_error
 from job_helper.domain.job_offer import WorkModality
+from job_helper.shared.errors import domain_error
+from job_helper.shared.model import DomainModel
 
 
-@dataclass(frozen=True, slots=True)
-class SearchCriteria:
+def _coerce_tuple(value: object) -> tuple:
+    if isinstance(value, tuple):
+        return value
+    if isinstance(value, list):
+        return tuple(value)
+    return (value,)
+
+
+class SearchCriteria(DomainModel):
     roles: tuple[str, ...]
     locations: tuple[str, ...]
-    modality: WorkModality
+    modalities: tuple[WorkModality, ...]
     posted_within: str
 
+    @field_validator("roles", "locations", "modalities", mode="before")
+    @classmethod
+    def _list_to_tuple(cls, value: object) -> tuple:
+        return _coerce_tuple(value)
 
-@dataclass(frozen=True, slots=True)
-class ExecutionLimits:
+
+class ExecutionLimits(DomainModel):
     max_searches: int
     max_offers_opened: int
     max_profiles_visited: int
     fit_threshold: int
 
 
-@dataclass(frozen=True, slots=True)
-class SalaryPreference:
+class SalaryPreference(DomainModel):
     minimum: int
     desired: int
 
 
-@dataclass(frozen=True, slots=True)
-class CompanySizeRange:
+class CompanySizeRange(DomainModel):
     minimum: int
     maximum: int
 
 
-@dataclass(frozen=True, slots=True)
-class Preferences:
+class Preferences(DomainModel):
     locations: tuple[str, ...]
     salary: SalaryPreference
-    modality: WorkModality
+    modalities: tuple[WorkModality, ...]
     company_size: tuple[CompanySizeRange, ...]
+    accepted_languages: tuple[str, ...] = ()
+
+    @field_validator(
+        "locations",
+        "modalities",
+        "company_size",
+        "accepted_languages",
+        mode="before",
+    )
+    @classmethod
+    def _list_to_tuple(cls, value: object) -> tuple:
+        if value == () or value is None:
+            return ()
+        return _coerce_tuple(value)
 
 
-@dataclass(frozen=True, slots=True)
-class Exclusions:
+class Exclusions(DomainModel):
     title_words: tuple[str, ...]
     description_words: tuple[str, ...]
     technologies: tuple[str, ...]
@@ -56,24 +78,26 @@ class Exclusions:
     contract_types: tuple[str, ...]
     locations: tuple[str, ...] = ()
 
-
-def _assert_rubric_valid(rubric: RubricWeights) -> None:
-    weights = (
-        rubric.stack_fit,
-        rubric.seniority,
-        rubric.modality_and_location,
-        rubric.salary,
-        rubric.company_trust,
-        rubric.company_size,
+    @field_validator(
+        "title_words",
+        "description_words",
+        "technologies",
+        "required_languages",
+        "seniority",
+        "companies",
+        "sectors",
+        "contract_types",
+        "locations",
+        mode="before",
     )
-    if any(weight < 0 for weight in weights):
-        raise domain_error("criteria.rubric", "invalid")
-    if rubric.total() != 100:
-        raise domain_error("criteria.rubric", "sum")
+    @classmethod
+    def _list_to_tuple(cls, value: object) -> tuple:
+        if value == () or value is None:
+            return ()
+        return _coerce_tuple(value)
 
 
-@dataclass(frozen=True, slots=True)
-class RubricWeights:
+class RubricWeights(DomainModel):
     stack_fit: int
     seniority: int
     modality_and_location: int
@@ -81,8 +105,21 @@ class RubricWeights:
     company_trust: int
     company_size: int
 
-    def __post_init__(self) -> None:
-        _assert_rubric_valid(self)
+    @model_validator(mode="after")
+    def _validate_weights(self) -> RubricWeights:
+        weights = (
+            self.stack_fit,
+            self.seniority,
+            self.modality_and_location,
+            self.salary,
+            self.company_trust,
+            self.company_size,
+        )
+        if any(weight < 0 for weight in weights):
+            raise domain_error("criteria.rubric", "invalid")
+        if sum(weights) != 100:
+            raise domain_error("criteria.rubric", "sum")
+        return self
 
     def total(self) -> int:
         return (
@@ -95,13 +132,11 @@ class RubricWeights:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class ScoringRules:
+class ScoringRules(DomainModel):
     missing_salary_does_not_penalize: bool
 
 
-@dataclass(frozen=True, slots=True)
-class Criteria:
+class Criteria(DomainModel):
     searches: tuple[SearchCriteria, ...]
     limits: ExecutionLimits
     company_trust_signals: tuple[str, ...]
@@ -110,7 +145,44 @@ class Criteria:
     rubric: RubricWeights
     rules: ScoringRules
 
+    @field_validator("searches", "company_trust_signals", mode="before")
+    @classmethod
+    def _list_to_tuple(cls, value: object) -> tuple:
+        return _coerce_tuple(value)
+
 
 def validate_rubric_weights(rubric: RubricWeights) -> None:
     """Revalida una rúbrica (mismas reglas que en la construcción)."""
-    _assert_rubric_valid(rubric)
+    RubricWeights.model_validate(rubric.model_dump())
+
+
+def criteria_from_mapping(data: dict) -> Criteria:
+    """Construye Criteria desde un dict ya parseado (p. ej. YAML)."""
+    searches_raw = data.get("searches", ())
+    searches: list[dict] = []
+    for item in searches_raw:
+        entry = dict(item)
+        if "modalities" not in entry and "modality" in entry:
+            entry["modalities"] = (entry.pop("modality"),)
+        searches.append(entry)
+
+    preferences_raw = dict(data.get("preferences", {}))
+    if "modalities" not in preferences_raw and "modality" in preferences_raw:
+        preferences_raw["modalities"] = (preferences_raw.pop("modality"),)
+    preferences_raw.setdefault("accepted_languages", ())
+
+    trust_signals = preferences_raw.pop("company_trust_signals", ())
+
+    rules_raw = dict(data.get("rules", {}))
+    rules_raw.pop("company_trust_signals", None)
+
+    payload = {
+        "searches": tuple(searches),
+        "limits": data["limits"],
+        "company_trust_signals": trust_signals,
+        "preferences": preferences_raw,
+        "exclusions": data["exclusions"],
+        "rubric": data["rubric"],
+        "rules": rules_raw,
+    }
+    return Criteria.model_validate(payload)

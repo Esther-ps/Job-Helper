@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import StrEnum
+
+from job_helper.shared.model import DomainModel
 
 
 class WorkModality(StrEnum):
@@ -13,8 +14,7 @@ class WorkModality(StrEnum):
     UNKNOWN = "unknown"
 
 
-@dataclass(frozen=True, slots=True)
-class JobOffer:
+class JobOffer(DomainModel):
     linkedin_id: str
     title: str
     company: str
