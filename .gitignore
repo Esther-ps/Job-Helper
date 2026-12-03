@@ -4,7 +4,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
-# Local job data
+# Datos locales y salidas del proyecto (profile.md y criteria.yaml son los ficheros reales)
+profile.md
+criteria.yaml
 data/
 output/
 .job-helper/
