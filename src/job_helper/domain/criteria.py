@@ -55,7 +55,7 @@ class ExecutionLimits(DomainModel):
                 raise domain_error("criteria.limits", "invalid")
             if value > hard_max:
                 raise domain_error("criteria.limits", _name)
-        if self.fit_threshold < 0:
+        if self.fit_threshold < 0 or self.fit_threshold > 100:
             raise domain_error("criteria.limits", "invalid")
         return self
 
