@@ -57,6 +57,21 @@ class Exclusions:
     locations: tuple[str, ...] = ()
 
 
+def _assert_rubric_valid(rubric: RubricWeights) -> None:
+    weights = (
+        rubric.stack_fit,
+        rubric.seniority,
+        rubric.modality_and_location,
+        rubric.salary,
+        rubric.company_trust,
+        rubric.company_size,
+    )
+    if any(weight < 0 for weight in weights):
+        raise domain_error("criteria.rubric", "invalid")
+    if rubric.total() != 100:
+        raise domain_error("criteria.rubric", "sum")
+
+
 @dataclass(frozen=True, slots=True)
 class RubricWeights:
     stack_fit: int
@@ -67,18 +82,7 @@ class RubricWeights:
     company_size: int
 
     def __post_init__(self) -> None:
-        weights = (
-            self.stack_fit,
-            self.seniority,
-            self.modality_and_location,
-            self.salary,
-            self.company_trust,
-            self.company_size,
-        )
-        if any(weight < 0 for weight in weights):
-            raise domain_error("criteria.rubric", "invalid")
-        if self.total() != 100:
-            raise domain_error("criteria.rubric", "sum")
+        _assert_rubric_valid(self)
 
     def total(self) -> int:
         return (
@@ -108,5 +112,5 @@ class Criteria:
 
 
 def validate_rubric_weights(rubric: RubricWeights) -> None:
-    if rubric.total() != 100:
-        raise domain_error("criteria.rubric", "sum")
+    """Revalida una rúbrica (mismas reglas que en la construcción)."""
+    _assert_rubric_valid(rubric)
