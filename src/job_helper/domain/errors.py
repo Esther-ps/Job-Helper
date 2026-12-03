@@ -25,6 +25,7 @@ _REASONS: Final = {
 }
 
 _MESSAGES: Final = {
+    "criteria.rubric.invalid": "Los pesos de la rúbrica deben ser no negativos",
     "criteria.rubric.sum": "Los pesos de la rúbrica deben sumar 100",
     "volume_budget.searches.exceeded": (
         "Se alcanzó el límite de búsquedas de la ejecución"
@@ -71,9 +72,11 @@ def domain_error(
         field=field or None,
     )
     if cause is not None:
-        err.__cause__ = cause
+        object.__setattr__(err, "__cause__", cause)
     return err
 
 
 def fail(label: str, reason: str, *, cause: BaseException | None = None) -> None:
-    raise domain_error(label, reason, cause=cause)
+    if cause is not None:
+        raise domain_error(label, reason) from cause
+    raise domain_error(label, reason)

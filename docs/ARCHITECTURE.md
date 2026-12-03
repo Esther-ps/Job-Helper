@@ -48,7 +48,9 @@ Funciones fábrica en `application/` cuando existan casos de uso.
 
 - Entrega: excepciones Python (`DomainError` en `job_helper.domain.errors`).
 - Catálogo: fábrica `domain_error(label, reason)` con códigos `etiqueta.razón` estables (`criteria.rubric.sum`, `volume_budget.searches.exceeded`, etc.).
-- Las exclusiones de ofertas no son errores: devuelven `OfferExclusion` con `ExclusionReason`.
+- Las exclusiones de ofertas no son errores: devuelven `OfferExclusion` con `ExclusionReason` (vetos, preferencias de modalidad o ubicación y salario bajo mínimo).
+- `text_matching` tokeniza palabras completas incluyendo tecnologías con `.`, `+` o `#` (`.NET`, `C++`, `C#`); idiomas vetados aceptan equivalencias español/inglés.
+- `RubricWeights` valida pesos no negativos y suma 100 al construirse; `DomainError` encadena la causa con `fail(..., cause=…)`.
 
 ## Verificación de fronteras
 

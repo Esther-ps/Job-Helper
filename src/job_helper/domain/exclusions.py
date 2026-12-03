@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from job_helper.domain.criteria import Criteria
-from job_helper.domain.job_offer import JobOffer
+from job_helper.domain.job_offer import JobOffer, WorkModality
+from job_helper.domain.language_equivalences import text_requires_language
 from job_helper.domain.text_matching import (
     contains_whole_phrase,
     normalized_equals,
@@ -23,6 +24,8 @@ class ExclusionReason(StrEnum):
     SECTOR = "sector"
     CONTRACT_TYPE = "contract_type"
     LOCATION = "location"
+    PREFERRED_MODALITY = "preferred_modality"
+    PREFERRED_LOCATION = "preferred_location"
     SALARY = "salary"
 
 
@@ -72,7 +75,7 @@ def find_exclusion(offer: JobOffer, criteria: Criteria) -> OfferExclusion | None
     if hit := _first_match(
         exclusions.required_languages,
         ExclusionReason.REQUIRED_LANGUAGE,
-        lambda term: contains_whole_phrase(text_for_languages, term),
+        lambda term: text_requires_language(text_for_languages, term),
     ):
         return hit
 
@@ -120,7 +123,30 @@ def find_exclusion(offer: JobOffer, criteria: Criteria) -> OfferExclusion | None
     ):
         return hit
 
-    minimum_salary = criteria.preferences.salary.minimum
+    preferences = criteria.preferences
+    if (
+        offer.modality is not WorkModality.UNKNOWN
+        and offer.modality is not preferences.modality
+    ):
+        return OfferExclusion(
+            reason=ExclusionReason.PREFERRED_MODALITY,
+            matched_term=preferences.modality.value,
+        )
+
+    if (
+        offer.modality is not WorkModality.REMOTE
+        and preferences.locations
+        and not any(
+            contains_whole_phrase(offer.location, location)
+            for location in preferences.locations
+        )
+    ):
+        return OfferExclusion(
+            reason=ExclusionReason.PREFERRED_LOCATION,
+            matched_term=preferences.locations[0],
+        )
+
+    minimum_salary = preferences.salary.minimum
     if offer.salary_annual_eur is not None and offer.salary_annual_eur < minimum_salary:
         return OfferExclusion(
             reason=ExclusionReason.SALARY,

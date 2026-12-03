@@ -66,6 +66,20 @@ class RubricWeights:
     company_trust: int
     company_size: int
 
+    def __post_init__(self) -> None:
+        weights = (
+            self.stack_fit,
+            self.seniority,
+            self.modality_and_location,
+            self.salary,
+            self.company_trust,
+            self.company_size,
+        )
+        if any(weight < 0 for weight in weights):
+            raise domain_error("criteria.rubric", "invalid")
+        if self.total() != 100:
+            raise domain_error("criteria.rubric", "sum")
+
     def total(self) -> int:
         return (
             self.stack_fit

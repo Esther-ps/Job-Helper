@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+_TOKEN_RE = re.compile(r"(?:\.[\w]+|[\w]+(?:\+\+|#)?)", flags=re.UNICODE)
+
 
 def normalize_text(value: str) -> str:
     decomposed = unicodedata.normalize("NFD", value)
@@ -15,14 +17,19 @@ def normalize_text(value: str) -> str:
 
 
 def _tokenize(value: str) -> list[str]:
-    return re.findall(r"[\w]+", normalize_text(value), flags=re.UNICODE)
+    return _TOKEN_RE.findall(normalize_text(value))
 
 
 def contains_whole_phrase(haystack: str, phrase: str) -> bool:
     cleaned = phrase.strip()
     if not cleaned:
         return False
-    phrase_words = normalize_text(cleaned).split()
+    normalized_phrase = normalize_text(cleaned)
+    phrase_words = (
+        normalized_phrase.split()
+        if " " in normalized_phrase
+        else _tokenize(cleaned) or [normalized_phrase]
+    )
     if not phrase_words:
         return False
     hay_words = _tokenize(haystack)

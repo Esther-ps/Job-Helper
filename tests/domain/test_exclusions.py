@@ -86,3 +86,84 @@ def test_first_exclusion_wins_title_before_description(example_criteria) -> None
     result = find_exclusion(offer, example_criteria)
     assert result is not None
     assert result.reason is ExclusionReason.TITLE_WORD
+
+
+def test_description_word_exclusion(example_criteria) -> None:
+    offer = _base_offer(description="Puesto sin remunerar en verano")
+    result = find_exclusion(offer, example_criteria)
+    assert result is not None
+    assert result.reason is ExclusionReason.DESCRIPTION_WORD
+
+
+def test_seniority_exclusion(example_criteria) -> None:
+    offer = _base_offer(seniority="Director of Engineering")
+    result = find_exclusion(offer, example_criteria)
+    assert result is not None
+    assert result.reason is ExclusionReason.SENIORITY
+
+
+def test_sector_exclusion(example_criteria) -> None:
+    offer = _base_offer(sector="Empresa de juego de azar online")
+    result = find_exclusion(offer, example_criteria)
+    assert result is not None
+    assert result.reason is ExclusionReason.SECTOR
+
+
+def test_contract_type_exclusion(example_criteria) -> None:
+    offer = _base_offer(contract_type="Contrato autónomo")
+    result = find_exclusion(offer, example_criteria)
+    assert result is not None
+    assert result.reason is ExclusionReason.CONTRACT_TYPE
+
+
+def test_required_language_english_alias(example_criteria) -> None:
+    offer = _base_offer(title="Fluent English required for the role")
+    result = find_exclusion(offer, example_criteria)
+    assert result is None
+
+    criteria = replace(
+        example_criteria,
+        exclusions=replace(example_criteria.exclusions, required_languages=("inglés",)),
+    )
+    result = find_exclusion(offer, criteria)
+    assert result is not None
+    assert result.reason is ExclusionReason.REQUIRED_LANGUAGE
+
+
+def test_technology_csharp_in_title(example_criteria) -> None:
+    criteria = replace(
+        example_criteria,
+        exclusions=replace(example_criteria.exclusions, technologies=("C#",)),
+    )
+    offer = _base_offer(title="Backend C#", description="APIs")
+    result = find_exclusion(offer, criteria)
+    assert result is not None
+    assert result.reason is ExclusionReason.TECHNOLOGY
+
+
+def test_preferred_modality_exclusion(example_criteria) -> None:
+    offer = _base_offer(modality=WorkModality.ONSITE)
+    result = find_exclusion(offer, example_criteria)
+    assert result is not None
+    assert result.reason is ExclusionReason.PREFERRED_MODALITY
+
+
+def test_preferred_location_exclusion_non_remote(example_criteria) -> None:
+    criteria = replace(
+        example_criteria,
+        preferences=replace(example_criteria.preferences, modality=WorkModality.HYBRID),
+    )
+    offer = _base_offer(modality=WorkModality.HYBRID, location="Valencia")
+    result = find_exclusion(offer, criteria)
+    assert result is not None
+    assert result.reason is ExclusionReason.PREFERRED_LOCATION
+
+
+def test_remote_offer_kept_despite_other_location(example_criteria) -> None:
+    offer = _base_offer(modality=WorkModality.REMOTE, location="Valencia")
+    assert find_exclusion(offer, example_criteria) is None
+
+
+def test_unknown_modality_skips_preferred_modality_check(example_criteria) -> None:
+    offer = _base_offer(modality=WorkModality.UNKNOWN, location="Madrid")
+    assert find_exclusion(offer, example_criteria) is None
