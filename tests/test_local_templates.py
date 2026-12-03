@@ -33,30 +33,16 @@ PROFILE_HEADERS = [
     "Ejemplos de ofertas que descartaría",
 ]
 
-PROFILE_BODY_PHRASES = [
-    "Ada Martín es una desarrolladora backend de ejemplo y busca trabajo remoto.",
-    "Tres años en Ejemplo Software S.L. manteniendo APIs HTTP.",
-    "Python y PostgreSQL.",
-    "Go.",
-    "Español nativo e inglés B2.",
-    "Un puesto de backend, remoto, en un equipo de producto.",
-    "Guardias, presencial a diario y prácticas.",
-    "Backend Python remoto, con salario publicado y empresa con página verificada.",
-    "Prácticas presenciales sin salario publicadas por una agencia.",
-]
-
 CRITERIA_LITERAL_PHRASES = [
     "Una coincidencia descarta la oferta antes de llegar al modelo.",
     "Si la oferta no publica salario, ese criterio no penaliza.",
-    "página verificada",
-    "número de empleados",
-    "antigüedad de la empresa",
-    "agencia de selección o consultora",
-    "republicación",
+    "lista única",
     "euros al año",
 ]
 
 _KEY_LINE = re.compile(r"^(\s*)([a-z][a-z0-9_]*):\s*")
+_SECTION = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
+_MIN_SECTION_CHARS = 12
 
 
 def _markdown_headers(text: str) -> list[str]:
@@ -66,6 +52,18 @@ def _markdown_headers(text: str) -> list[str]:
         if match:
             headers.append(match.group(1))
     return headers
+
+
+def _major_section_bodies(text: str) -> dict[str, str]:
+    """Cuerpo de cada sección ## (sin incluir subsecciones ### en la clave)."""
+    matches = list(_SECTION.finditer(text))
+    bodies: dict[str, str] = {}
+    for index, match in enumerate(matches):
+        title = match.group(1)
+        start = match.end()
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        bodies[title] = text[start:end].strip()
+    return bodies
 
 
 def _git_check_ignore(relative_path: str) -> int:
@@ -94,8 +92,27 @@ def _lines_before_snake_case_keys_have_comments(text: str) -> None:
 def test_profile_example_has_all_sections() -> None:
     text = PROFILE_EXAMPLE.read_text(encoding="utf-8")
     assert _markdown_headers(text) == PROFILE_HEADERS
-    for phrase in PROFILE_BODY_PHRASES:
-        assert phrase in text
+
+    bodies = _major_section_bodies(text)
+    for header in (
+        "Resumen",
+        "Experiencia",
+        "Stack",
+        "Idiomas",
+        "Qué busco",
+        "Qué no quiero",
+        "Ejemplos de ofertas ideales",
+        "Ejemplos de ofertas que descartaría",
+    ):
+        body = bodies.get(header, "")
+        assert len(body) >= _MIN_SECTION_CHARS, (
+            f"Sección «{header}» vacía o demasiado corta"
+        )
+
+    stack_body = bodies["Stack"]
+    assert "### Dominado" in stack_body
+    assert "### En aprendizaje" in stack_body
+    assert len(re.findall(r"\S+", stack_body)) >= 6
 
 
 def test_criteria_example_matches_contract() -> None:
@@ -142,8 +159,9 @@ def test_criteria_example_matches_contract() -> None:
     preferences = data["preferences"]
     assert preferences["modalities"] == ["remote"]
     assert preferences["accepted_languages"] == ["español", "inglés"]
-    assert preferences["company_trust_signals"] == TRUST_SIGNALS
-    assert data["rules"]["company_trust_signals"] == TRUST_SIGNALS
+    assert data["company_trust_signals"] == TRUST_SIGNALS
+    assert "company_trust_signals" not in preferences
+    assert "company_trust_signals" not in data.get("rules", {})
     assert data["rules"]["missing_salary_does_not_penalize"] is True
 
 

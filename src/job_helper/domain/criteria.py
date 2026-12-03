@@ -171,7 +171,11 @@ def criteria_from_mapping(data: dict) -> Criteria:
         preferences_raw["modalities"] = (preferences_raw.pop("modality"),)
     preferences_raw.setdefault("accepted_languages", ())
 
-    trust_signals = preferences_raw.pop("company_trust_signals", ())
+    if "company_trust_signals" in data:
+        trust_signals = data["company_trust_signals"]
+        preferences_raw.pop("company_trust_signals", None)
+    else:
+        trust_signals = preferences_raw.pop("company_trust_signals", ())
 
     rules_raw = dict(data.get("rules", {}))
     rules_raw.pop("company_trust_signals", None)

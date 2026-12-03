@@ -13,7 +13,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Shared | `src/job_helper/shared/**` | `DomainModel`, catálogo de errores |
 | Platform | — | Playwright como dependencia; no es código fuente |
 | Raíz de composición | `src/job_helper/composition.py` | Conecta adaptadores con casos de uso |
-| Pruebas | `tests/**` | Import/smoke, plantillas locales y `tests/domain/` |
+| Pruebas | `tests/**` | Import/smoke, plantillas locales, `tests/domain/` e `tests/infrastructure/` |
 | Plantillas locales | `profile.example.md`, `criteria.example.yaml` | Raíz, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
 
 ## Módulos
@@ -62,10 +62,11 @@ Funciones fábrica en `application/` cuando existan casos de uso.
 
 Contratos:
 
-1. **Capas**: `infrastructure` → `application` → `domain` (layers).
+1. **Capas**: `composition` → `infrastructure` → `application` → `domain` → `shared` (layers).
 2. **Independencia**: `browser`, `ai` y `storage` no se importan entre sí.
-3. **Sin LangChain/LangGraph** fuera de `infrastructure/ai`.
+3. **Sin ecosistema LangChain** (LangChain, LangGraph, LangSmith, etc.) fuera de `infrastructure/ai`.
 4. **Sin Playwright** fuera de `infrastructure/browser`.
+5. **Sin `composition`**: dominio, aplicación e infraestructura no importan la raíz de composición.
 
 ## Excepciones y decisiones
 
@@ -73,3 +74,5 @@ Contratos:
 | --- | --- | --- | --- |
 | 2026-12-01 | LangGraph | Solo `infrastructure/ai/` | Dominio y aplicación sin frameworks LLM |
 | 2026-12-01 | Fronteras | `lint-imports` en local | Sin CI todavía |
+| 2026-12-03 | Ollama | Instalación nativa en Windows, sin Docker | Herramienta local personal; menos sobrecarga que un contenedor |
+| 2026-12-03 | `criteria.yaml` | `company_trust_signals` solo en la raíz del fichero | Una sola lista para preferencias y reglas |
