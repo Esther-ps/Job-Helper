@@ -11,9 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SETUP_CONSTITUTION = (
     ROOT / ".agents/skills/setup-constitution/scripts/setup-constitution.mjs"
 )
-SETUP_COMPLIANCE = (
-    ROOT / ".agents/skills/setup-compliance/scripts/setup-compliance.mjs"
-)
+SETUP_COMPLIANCE = ROOT / ".agents/skills/setup-compliance/scripts/setup-compliance.mjs"
 AGENTS_MD = ROOT / "AGENTS.md"
 
 
