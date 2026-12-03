@@ -52,8 +52,10 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 - Entrega de dominio: excepciones Python (`DomainError` en `job_helper.shared.errors`; `job_helper.domain.errors` reexporta).
 - Modelos de valor: Pydantic con `DomainModel` (`frozen=True`, `extra="forbid"`) en dominio; `VolumeBudget` sigue mutable en la misma ejecución.
 - Carga de criterios: `load_criteria` en `infrastructure/storage/criteria_loader.py`; fallos con `CriteriaLoadError`.
-- Sesión de navegador: `BrowserSessionError` en `application/browser_session.py`; `PortLeaseError` en `infrastructure/browser/port_lease.py` (el adaptador lo convierte).
-- Freno: `RunBlockedError` y `RiskDetectedError` en `application/run_brake.py` (no entran en el catálogo de dominio).
+- Sesión de navegador: `BrowserSessionError` en `application/browser_session.py`; `PortLeaseError` en `infrastructure/browser/port_lease.py` (el adaptador lo convierte). `connect()` libera recursos con `close()` si falla la conexión o la política de sesión.
+- Política de sesión: `decide_session` exige cookie `li_at` con valor no vacío y sin caducar cuando recibe el listado completo de cookies.
+- Freno: `RunBlockedError`, `RiskDetectedError` y `RunPersistenceError` en `application/run_brake.py` (no entran en el catálogo de dominio).
+- Detección de riesgo: marcadores en español e inglés en `domain/risk_signal.py`.
 
 ## Verificación de fronteras
 
