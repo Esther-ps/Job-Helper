@@ -35,7 +35,7 @@ Fuente: README.md; docs/CONSTITUTION.md, sección «Principios»; `src/job_helpe
 | Filtración de perfil real al remoto git | Media | Alta | DP-01; art. 5 RGPD; DP-11; art. 32 RGPD |
 | Exposición de sesión de navegador al automatizar LinkedIn | Media | Media | DP-11; art. 32 RGPD |
 | Recogida automatizada de ofertas de terceros | Media | Media | DP-14; art. 35 RGPD |
-| Inferencias de un futuro modelo sobre datos de perfil | Baja (IA no integrada) | Media | DP-03; art. 22 (revisar si aplica) |
+| Inferencias de un futuro modelo sobre datos de perfil | Baja (IA no integrada) | Media | DP-08; art. 22 (revisar si aplica) |
 
 Fuente: docs/CONSTITUTION.md; docs/security.md
 
