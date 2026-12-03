@@ -148,18 +148,16 @@ def test_technology_csharp_in_title(example_criteria) -> None:
     assert result.reason is ExclusionReason.TECHNOLOGY
 
 
-def test_preferred_modality_exclusion(example_criteria) -> None:
+def test_primary_modality_does_not_exclude_offer_modality(example_criteria) -> None:
     offer = _base_offer(modality=WorkModality.ONSITE)
-    result = find_exclusion(offer, example_criteria)
-    assert result is not None
-    assert result.reason is ExclusionReason.PREFERRED_MODALITY
+    assert find_exclusion(offer, example_criteria) is None
 
 
 def test_preferred_location_exclusion_non_remote(example_criteria) -> None:
     criteria = example_criteria.model_copy(
         update={
             "preferences": example_criteria.preferences.model_copy(
-                update={"modalities": (WorkModality.HYBRID,)}
+                update={"primary_modality": WorkModality.HYBRID}
             )
         }
     )
@@ -174,9 +172,30 @@ def test_remote_offer_kept_despite_other_location(example_criteria) -> None:
     assert find_exclusion(offer, example_criteria) is None
 
 
-def test_unknown_modality_skips_preferred_modality_check(example_criteria) -> None:
+def test_unknown_modality_skips_location_check_for_remote(example_criteria) -> None:
     offer = _base_offer(modality=WorkModality.UNKNOWN, location="Madrid")
     assert find_exclusion(offer, example_criteria) is None
+
+
+def test_search_modalities_accept_hybrid_despite_remote_primary(
+    example_criteria,
+) -> None:
+    from job_helper.domain.criteria import SearchCriteria
+
+    criteria = example_criteria.model_copy(
+        update={
+            "searches": (
+                SearchCriteria(
+                    roles=example_criteria.searches[0].roles,
+                    locations=example_criteria.searches[0].locations,
+                    modalities=(WorkModality.REMOTE, WorkModality.HYBRID),
+                    posted_within=example_criteria.searches[0].posted_within,
+                ),
+            ),
+        }
+    )
+    offer = _base_offer(modality=WorkModality.HYBRID, location="Madrid")
+    assert find_exclusion(offer, criteria) is None
 
 
 def test_unaccepted_language_exclusion(example_criteria) -> None:
@@ -188,11 +207,11 @@ def test_unaccepted_language_exclusion(example_criteria) -> None:
     assert result.reason is ExclusionReason.UNACCEPTED_LANGUAGE
 
 
-def test_multiple_preferred_modalities_accepts_hybrid(example_criteria) -> None:
+def test_primary_modality_hybrid_accepts_hybrid(example_criteria) -> None:
     criteria = example_criteria.model_copy(
         update={
             "preferences": example_criteria.preferences.model_copy(
-                update={"modalities": (WorkModality.REMOTE, WorkModality.HYBRID)}
+                update={"primary_modality": WorkModality.HYBRID}
             )
         }
     )

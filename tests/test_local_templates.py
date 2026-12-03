@@ -123,7 +123,7 @@ def test_criteria_example_matches_contract() -> None:
 
     data = yaml.safe_load(raw)
     search = data["searches"][0]
-    assert search["modalities"] == ["remote"]
+    assert search["modalities"] == ["remote", "hybrid"]
     assert search["posted_within"] == "f_TPR=r86400"
 
     limits = data["limits"]
@@ -156,9 +156,9 @@ def test_criteria_example_matches_contract() -> None:
     ):
         assert exclusions[key], f"La lista de exclusión «{key}» está vacía"
 
+    assert data["accepted_languages"] == ["español", "inglés"]
     preferences = data["preferences"]
-    assert preferences["modalities"] == ["remote"]
-    assert preferences["accepted_languages"] == ["español", "inglés"]
+    assert preferences["primary_modality"] == "remote"
     assert data["company_trust_signals"] == TRUST_SIGNALS
     assert "company_trust_signals" not in preferences
     assert "company_trust_signals" not in data.get("rules", {})

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from job_helper.shared.model import DomainModel
+from job_helper.domain.model import DomainModel
 
 
 class WorkModality(StrEnum):

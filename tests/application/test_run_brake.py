@@ -60,7 +60,7 @@ def _limits() -> ExecutionLimits:
     return ExecutionLimits(
         max_searches=2,
         max_offers_opened=7,
-        max_profiles_visited=4,
+        max_profiles_visited=3,
         fit_threshold=85,
     )
 
@@ -99,7 +99,7 @@ def test_observe_frena_escribe_el_bloqueo_y_deja_log() -> None:
             pages=(PageVisit(url=url, visited_at=_VISITED_AT),),
             max_searches=2,
             max_offers_opened=7,
-            max_profiles_visited=4,
+            max_profiles_visited=3,
             signal=RiskSignal.CAPTCHA,
             result="stopped_by_risk",
         )
@@ -173,7 +173,7 @@ def test_finish_deja_log_con_paginas_tiempos_limites_y_resultado() -> None:
             ),
             max_searches=2,
             max_offers_opened=7,
-            max_profiles_visited=4,
+            max_profiles_visited=3,
             signal=None,
             result="completed",
         )

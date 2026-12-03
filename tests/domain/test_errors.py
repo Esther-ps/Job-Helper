@@ -2,7 +2,7 @@
 
 import pytest
 
-from job_helper.domain.errors import DomainError, domain_error, fail
+from job_helper.shared.errors import DomainError, domain_error, fail
 
 
 def test_domain_error_has_stable_code_and_kind() -> None:

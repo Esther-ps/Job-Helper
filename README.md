@@ -38,7 +38,7 @@ Copy-Item criteria.example.yaml criteria.yaml
 Validación de criterios:
 
 ```powershell
-uv run python -c "from pathlib import Path; from job_helper.infrastructure.storage.criteria_loader import load_criteria; load_criteria(Path('criteria.example.yaml'))"
+uv run python -c "from pathlib import Path; from job_helper.infrastructure.storage.criteria import load_criteria; load_criteria(Path('criteria.example.yaml'))"
 ```
 
 ## Chrome y sesión de LinkedIn

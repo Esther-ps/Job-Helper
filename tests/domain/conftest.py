@@ -42,15 +42,15 @@ def example_criteria() -> Criteria:
             "recruitment_agency_or_consultancy",
             "repost",
         ),
+        accepted_languages=("español", "inglés"),
         preferences=Preferences(
             locations=("Madrid",),
             salary=SalaryPreference(minimum=36_000, desired=50_000),
-            modalities=(WorkModality.REMOTE,),
+            primary_modality=WorkModality.REMOTE,
             company_size=(
                 CompanySizeRange(minimum=11, maximum=50),
                 CompanySizeRange(minimum=51, maximum=200),
             ),
-            accepted_languages=("español", "inglés"),
         ),
         exclusions=Exclusions(
             title_words=("prácticas",),

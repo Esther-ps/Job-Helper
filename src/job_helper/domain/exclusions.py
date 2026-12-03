@@ -10,11 +10,11 @@ from job_helper.domain.language_equivalences import (
     find_unaccepted_language,
     text_requires_language,
 )
+from job_helper.domain.model import DomainModel
 from job_helper.domain.text_matching import (
     contains_whole_phrase,
     normalized_equals,
 )
-from job_helper.shared.model import DomainModel
 
 
 class ExclusionReason(StrEnum):
@@ -82,10 +82,9 @@ def find_exclusion(offer: JobOffer, criteria: Criteria) -> OfferExclusion | None
     ):
         return hit
 
-    preferences = criteria.preferences
-    if preferences.accepted_languages:
+    if criteria.accepted_languages:
         if term := find_unaccepted_language(
-            text_for_languages, preferences.accepted_languages
+            text_for_languages, criteria.accepted_languages
         ):
             return OfferExclusion(
                 reason=ExclusionReason.UNACCEPTED_LANGUAGE,
@@ -136,17 +135,7 @@ def find_exclusion(offer: JobOffer, criteria: Criteria) -> OfferExclusion | None
     ):
         return hit
 
-    preferred_modalities = preferences.modalities
-    if (
-        offer.modality is not WorkModality.UNKNOWN
-        and preferred_modalities
-        and offer.modality not in preferred_modalities
-    ):
-        return OfferExclusion(
-            reason=ExclusionReason.PREFERRED_MODALITY,
-            matched_term=preferred_modalities[0].value,
-        )
-
+    preferences = criteria.preferences
     if (
         offer.modality is not WorkModality.REMOTE
         and preferences.locations
