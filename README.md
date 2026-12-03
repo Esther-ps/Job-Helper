@@ -4,14 +4,13 @@ Copyright (C) 2026 Esther Patiño
 
 Licencia [GNU General Public License v3.0](LICENSE).
 
-Ayuda personal para buscar empleo en tu PC con Windows. El dominio ya modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La lista diaria de ofertas, Ollama y el notebook Jupyter llegan en pasos posteriores.
+Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La recogida de ofertas v1 ya lista tarjetas y abre fichas mediante el puerto `OfferSource`. El proveedor de IA está pendiente de decisión y el notebook Jupyter llega en pasos posteriores.
 
 ## Requisitos
 
 - [uv](https://docs.astral.sh/uv/)
 - Python **3.13** (ver `.python-version`)
-- Google Chrome (sesión por CDP con Playwright)
-- [Ollama](https://ollama.com/) en Windows, instalación nativa (sin Docker): el modelo de IA corre en `localhost` en tu PC
+- Google Chrome (sesión por CDP con Playwright; necesario para la recogida en LinkedIn)
 
 ## Instalación
 
@@ -53,9 +52,13 @@ No se lanzan flags de evasión ni headless; si aparece CAPTCHA, restricción o c
 
 Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en `infrastructure/browser/sleep.py`.
 
-## IA local (Ollama)
+## Recogida de ofertas
 
-Decisión del proyecto: **Ollama en Windows sin contenedor Docker**. El código que llame al modelo vivirá en `src/job_helper/infrastructure/ai/` cuando exista.
+`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
+
+## Proveedor de IA (pendiente de decisión)
+
+El proveedor de IA y su despliegue no están decididos en esta entrega. LangChain y LangGraph están previstos solo en `src/job_helper/infrastructure/ai/`; no hay modelo ni servicio fijado.
 
 ## Tests y lint
 

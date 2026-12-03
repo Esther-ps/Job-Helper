@@ -134,6 +134,25 @@ class FakeOfferSource:
         return card.model_copy(update={"description": card.description or "Detalle"})
 
 
+class RecordingBudget:
+    """Espía de ``VolumeBudget``: registra cuándo se consume cada cupo."""
+
+    def __init__(self, budget: VolumeBudget) -> None:
+        self._budget = budget
+        self.search_consumptions = 0
+        self.offer_consumptions = 0
+
+    def consume_search(self) -> RecordingBudget:
+        self.search_consumptions += 1
+        self._budget = self._budget.consume_search()
+        return self
+
+    def consume_offer_opened(self) -> RecordingBudget:
+        self.offer_consumptions += 1
+        self._budget = self._budget.consume_offer_opened()
+        return self
+
+
 def _run_collect(
     *,
     criteria: Criteria | None = None,
@@ -221,11 +240,11 @@ def test_search_quota_only_on_success() -> None:
             posted_within="f_TPR=r86400",
         ),
     )
-    budget = VolumeBudget(limits=criteria.limits)
+    budget = RecordingBudget(VolumeBudget(limits=criteria.limits))
     with pytest.raises(BrowserSessionError):
         collect_offers(
             criteria=criteria,
-            budget=budget,
+            budget=budget,  # type: ignore[arg-type]
             seen_ids=frozenset(),
             source=flaky,
             brake=object(),  # type: ignore[arg-type]
@@ -234,15 +253,25 @@ def test_search_quota_only_on_success() -> None:
         )
     assert len(flaky.list_calls) == 2
     assert len(flaky.open_calls) == 1
-    assert budget.searches_used == 0
+    assert budget.search_consumptions == 1
+    assert budget.offer_consumptions == 1
 
 
 def test_search_quota_not_consumed_when_list_fails_first() -> None:
     source = FakeOfferSource(list_error=BrowserSessionError(message="fallo de red"))
-    budget = _budget()
+    budget = RecordingBudget(_budget())
     with pytest.raises(BrowserSessionError):
-        _run_collect(source=source, budget=budget)
-    assert budget.searches_used == 0
+        collect_offers(
+            criteria=_criteria(),
+            budget=budget,  # type: ignore[arg-type]
+            seen_ids=frozenset(),
+            source=source,
+            brake=object(),  # type: ignore[arg-type]
+            between_steps=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+    assert budget.search_consumptions == 0
+    assert budget.offer_consumptions == 0
     assert source.open_calls == []
 
 

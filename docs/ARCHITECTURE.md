@@ -7,9 +7,9 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `notebooks/*.ipynb` | Interfaz Jupyter prevista; solo llama a `composition.py` |
-| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`; `RunBrake` y `build_run_brake`. Casos de uso previstos: `OfferSource`, `OfferScorer`, `ProfileSummarizer` |
-| Dominio | `src/job_helper/domain/**` | `JobOffer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `human_pacer`, `session_policy`, `risk_signal` |
-| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`. `storage/`: `criteria`, `run_block`, `run_log`. `ai/`: previsto |
+| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `OfferSource`; `RunBrake`, `build_run_brake` y `collect_offers`. Casos de uso previstos: `OfferScorer`, `ProfileSummarizer` |
+| Dominio | `src/job_helper/domain/**` | `JobOffer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `build_linkedin_search_url`, `human_pacer`, `session_policy`, `risk_signal` |
+| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `run_block`, `run_log`, `file_offer_source`. `ai/`: previsto |
 | Shared | `src/job_helper/shared/**` | Catálogo de errores transversal |
 | Platform | — | Playwright como dependencia; no es código fuente |
 | Raíz de composición | `src/job_helper/composition.py` | Conecta adaptadores con casos de uso |
@@ -25,6 +25,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 
 - Lista diaria de 0–5 ofertas; límites y exclusiones en `criteria.yaml` local.
 - LangChain y LangGraph solo en `infrastructure/ai/` cuando se añadan.
+- Proveedor de IA y despliegue pendientes de decisión (TBD); sin modelo fijado en esta entrega.
 
 ## Operaciones relevantes
 
@@ -38,6 +39,10 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Frenar ejecución (`RunBrake`) | `application/run_brake.py` |
 | Bloquear ejecución (fichero en `data/`) | `application/run_blocker.py`, `infrastructure/storage/run_block.py` |
 | Registrar ejecución (JSONL en `data/`) | `application/run_log_writer.py`, `infrastructure/storage/run_log.py` |
+| Listar tarjetas y abrir ficha (`OfferSource`) | `application/offer_source.py`, `application/offer_collection.py` |
+| Construir URL de búsqueda | `domain/search_url.py` |
+| Adaptador de LinkedIn | `infrastructure/browser/linkedin_offer_source.py`, `page_driver.py`, `offer_page_parse.py` |
+| Importación desde fichero | `infrastructure/storage/file_offer_source.py` |
 
 ## Framework
 
@@ -77,5 +82,5 @@ Contratos:
 | --- | --- | --- | --- |
 | 2026-12-01 | LangGraph | Solo `infrastructure/ai/` | Dominio y aplicación sin frameworks LLM |
 | 2026-12-01 | Fronteras | `lint-imports` en local | Sin CI todavía |
-| 2026-12-03 | Ollama | Instalación nativa en Windows, sin Docker | Herramienta local personal; menos sobrecarga que un contenedor |
+| 2026-12-03 | Proveedor de IA | Pendiente de decisión (TBD) | Sin stack de IA fijado; LangChain y LangGraph quedan en `infrastructure/ai/` |
 | 2026-12-03 | `criteria.yaml` | `company_trust_signals` solo en la raíz del fichero | Una sola lista para preferencias y reglas |
