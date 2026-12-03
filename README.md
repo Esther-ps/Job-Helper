@@ -4,13 +4,13 @@ Copyright (C) 2026 Esther Patiño
 
 Licencia [GNU General Public License v3.0](LICENSE).
 
-Ayuda personal para buscar empleo en tu PC con Windows. La primera funcionalidad es una lista diaria de hasta cinco ofertas de LinkedIn que mejor encajan con tu perfil: Python local, Playwright con Chrome (más adelante), Ollama local y un notebook Jupyter.
+Ayuda personal para buscar empleo en tu PC con Windows. El dominio ya modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La lista diaria de ofertas, Ollama y el notebook Jupyter llegan en pasos posteriores.
 
 ## Requisitos
 
 - [uv](https://docs.astral.sh/uv/)
 - Python **3.13** (ver `.python-version`)
-- Google Chrome (para Playwright por CDP, más adelante)
+- Google Chrome (sesión por CDP con Playwright)
 - [Ollama](https://ollama.com/) en Windows, instalación nativa (sin Docker): el modelo de IA corre en `localhost` en tu PC
 
 ## Instalación
@@ -41,9 +41,21 @@ Validación de criterios:
 uv run python -c "from pathlib import Path; from job_helper.infrastructure.storage.criteria_loader import load_criteria; load_criteria(Path('criteria.example.yaml'))"
 ```
 
+## Chrome y sesión de LinkedIn
+
+`ChromeSession` (`job_helper.infrastructure.browser.chrome_session`) controla un Chrome con perfil dedicado en `.job-helper/chrome-profile` (ignorado por git). No usa tu perfil personal de Chrome.
+
+1. **Primer acceso:** `first_login()` abre Chrome visible con ese perfil; inicias sesión en LinkedIn a mano y cierras el navegador.
+2. **Automatización posterior:** `start()` arranca Chrome con puerto de depuración en `127.0.0.1`, escribe el puerto en `data/chrome-port` y `connect()` enlaza por CDP con Playwright. Comprueba cookie `li_at` (valor no vacío y sin caducar), ausencia de modo automatización (`navigator.webdriver`) y cierra la sesión si algo falla.
+3. **Cierre:** `close()` termina Chrome, cierra Playwright y borra el fichero del puerto.
+
+No se lanzan flags de evasión ni headless; si aparece CAPTCHA, restricción o cierre de sesión, `RunBrake` detiene la ejecución, crea `data/run-block` y deja una línea en `data/runs.jsonl`. Para reanudar, borra `data/run-block` a mano.
+
+Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en `infrastructure/browser/sleep.py`.
+
 ## IA local (Ollama)
 
-Decisión del proyecto: **Ollama en Windows sin contenedor Docker**. Menos capas en una herramienta personal de un solo usuario; Playwright seguirá usando Chrome instalado en el sistema. El código que llame al modelo vivirá en `src/job_helper/infrastructure/ai/` cuando exista.
+Decisión del proyecto: **Ollama en Windows sin contenedor Docker**. El código que llame al modelo vivirá en `src/job_helper/infrastructure/ai/` cuando exista.
 
 ## Tests y lint
 
