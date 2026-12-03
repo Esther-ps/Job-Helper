@@ -68,6 +68,24 @@ def test_detect_risk_no_marca_falsos_positivos_por_subcadena_en_titulo() -> None
     )
 
 
+def test_detect_risk_reconoce_titulos_en_espanol() -> None:
+    pages = (
+        ("https://www.linkedin.com/jobs/search/", "Actividad inusual detectada"),
+        ("https://www.linkedin.com/jobs/search/", "Cuenta restringida"),
+        ("https://www.linkedin.com/jobs/search/", "Verificación de seguridad"),
+        ("https://www.linkedin.com/jobs/search/", "Entrar en LinkedIn"),
+    )
+    expected = (
+        RiskSignal.UNUSUAL_ACTIVITY,
+        RiskSignal.UNUSUAL_ACTIVITY,
+        RiskSignal.CAPTCHA,
+        RiskSignal.SESSION_CLOSED,
+    )
+
+    for (url, title), signal in zip(pages, expected, strict=True):
+        assert detect_risk(url=url, title=title) == signal
+
+
 def test_detect_risk_prioriza_captcha_sobre_las_demas_senales() -> None:
     captcha = detect_risk(
         url="https://www.linkedin.com/checkpoint/login",

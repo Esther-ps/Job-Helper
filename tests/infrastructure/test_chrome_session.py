@@ -113,7 +113,13 @@ class BrowserDouble:
         cookies: list[dict[str, Any]] | None = None,
     ) -> None:
         self.contexts = [context] if context is not None else []
-        self._cookies = cookies if cookies is not None else [{"name": "li_at"}]
+        self._cookies = (
+            cookies
+            if cookies is not None
+            else [
+                {"name": "li_at", "value": "token", "expires": -1},
+            ]
+        )
         self.close_calls = 0
         self.new_page_calls = 0
 
@@ -158,7 +164,7 @@ class PlaywrightDouble:
         connection_error: BaseException | None = None,
     ) -> None:
         if cookies is None:
-            cookies = [{"name": "li_at"}]
+            cookies = [{"name": "li_at", "value": "token", "expires": -1}]
         self.context = ContextDouble(webdriver=webdriver, cookies=cookies)
         self.browser = BrowserDouble(self.context, cookies=cookies)
         self.chromium = ChromiumDouble(self.browser, connection_error)
@@ -448,10 +454,12 @@ def test_start_sin_chrome_da_error_generico_sin_fichero_de_puerto(
     assert not port_file.exists()
 
 
-def test_connect_acepta_li_at_presente_aunque_caducada(tmp_path: Path) -> None:
+def test_connect_rechaza_li_at_caducada_y_cierra(tmp_path: Path) -> None:
     process = ProcessDouble()
     launcher = LauncherDouble([process])
-    playwright = PlaywrightDouble(cookies=[{"name": "li_at", "expires": 1}])
+    playwright = PlaywrightDouble(
+        cookies=[{"name": "li_at", "value": "caducada", "expires": 1}],
+    )
     session = _make_session(
         tmp_path,
         launcher=launcher,
@@ -460,11 +468,15 @@ def test_connect_acepta_li_at_presente_aunque_caducada(tmp_path: Path) -> None:
     )
     session.start()
 
-    session.connect()
+    with pytest.raises(BrowserSessionError) as exc_info:
+        session.connect()
 
-    assert playwright.context.cookies_calls == 1
-    assert playwright.chromium.connect_calls == ["http://127.0.0.1:43107"]
-    session.close()
+    assert "primer login" in exc_info.value.hint.casefold()
+    _assert_closed(
+        process=process,
+        playwright=playwright,
+        port_file=tmp_path / "data" / "chrome-port",
+    )
 
 
 def test_connect_con_webdriver_true_da_error_generico_sin_aviso_de_primer_login(

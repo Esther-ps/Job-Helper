@@ -46,7 +46,7 @@ uv run python -c "from pathlib import Path; from job_helper.infrastructure.stora
 `ChromeSession` (`job_helper.infrastructure.browser.chrome_session`) controla un Chrome con perfil dedicado en `.job-helper/chrome-profile` (ignorado por git). No usa tu perfil personal de Chrome.
 
 1. **Primer acceso:** `first_login()` abre Chrome visible con ese perfil; inicias sesión en LinkedIn a mano y cierras el navegador.
-2. **Automatización posterior:** `start()` arranca Chrome con puerto de depuración en `127.0.0.1`, escribe el puerto en `data/chrome-port` y `connect()` enlaza por CDP con Playwright. Comprueba cookie `li_at` y que no haya modo automatización (`navigator.webdriver`).
+2. **Automatización posterior:** `start()` arranca Chrome con puerto de depuración en `127.0.0.1`, escribe el puerto en `data/chrome-port` y `connect()` enlaza por CDP con Playwright. Comprueba cookie `li_at` (valor no vacío y sin caducar), ausencia de modo automatización (`navigator.webdriver`) y cierra la sesión si algo falla.
 3. **Cierre:** `close()` termina Chrome, cierra Playwright y borra el fichero del puerto.
 
 No se lanzan flags de evasión ni headless; si aparece CAPTCHA, restricción o cierre de sesión, `RunBrake` detiene la ejecución, crea `data/run-block` y deja una línea en `data/runs.jsonl`. Para reanudar, borra `data/run-block` a mano.

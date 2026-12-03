@@ -10,6 +10,7 @@ from job_helper.application.run_brake import (
     RiskDetectedError,
     RunBlockedError,
     RunBrake,
+    RunPersistenceError,
     build_run_brake,
 )
 from job_helper.application.run_log_writer import PageVisit, RunLogEntry
@@ -231,6 +232,66 @@ def test_run_brake_no_se_reutiliza_tras_finish() -> None:
     assert blocker.blocked_calls == 1
     assert blocker.block_calls == []
     assert clock.calls == 2
+
+
+class FailingRunBlocker(FakeRunBlocker):
+    def block(self, *, signal: str, when: datetime) -> None:
+        raise OSError("disco lleno")
+
+
+class FailingRunLogWriter(FakeRunLogWriter):
+    def write(self, entry: RunLogEntry) -> None:
+        raise OSError("sin permiso")
+
+
+def test_observe_propaga_error_si_falla_el_bloqueo() -> None:
+    blocker = FailingRunBlocker()
+    writer = FakeRunLogWriter()
+    clock = FakeClock(_STARTED_AT, _VISITED_AT)
+    brake = build_run_brake(blocker, writer, clock=clock)
+    brake.start(limits=_limits())
+
+    with pytest.raises(RunPersistenceError) as exc_info:
+        brake.observe(
+            url="https://www.linkedin.com/checkpoint/challenge",
+            title="LinkedIn",
+        )
+
+    assert "bloqueo" in str(exc_info.value).casefold()
+    assert writer.entries == []
+    with pytest.raises(RuntimeError):
+        brake.finish(result="completed")
+
+
+def test_observe_propaga_error_si_falla_el_log() -> None:
+    blocker = FakeRunBlocker()
+    writer = FailingRunLogWriter()
+    clock = FakeClock(_STARTED_AT, _VISITED_AT, _FINISHED_AT)
+    brake = build_run_brake(blocker, writer, clock=clock)
+    brake.start(limits=_limits())
+
+    with pytest.raises(RunPersistenceError) as exc_info:
+        brake.observe(
+            url="https://www.linkedin.com/checkpoint/challenge",
+            title="LinkedIn",
+        )
+
+    assert "registro" in str(exc_info.value).casefold()
+    assert len(blocker.block_calls) == 1
+    assert isinstance(exc_info.value.__cause__, OSError)
+
+
+def test_finish_propaga_error_si_falla_el_log() -> None:
+    blocker = FakeRunBlocker()
+    writer = FailingRunLogWriter()
+    clock = FakeClock(_STARTED_AT, _FINISHED_AT)
+    brake = build_run_brake(blocker, writer, clock=clock)
+    brake.start(limits=_limits())
+
+    with pytest.raises(RunPersistenceError):
+        brake.finish(result="completed")
+
+    assert blocker.block_calls == []
 
 
 def test_run_brake_no_se_reutiliza_tras_frenar() -> None:

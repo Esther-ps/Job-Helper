@@ -6,14 +6,29 @@ import re
 from enum import StrEnum
 
 CAPTCHA_URL_MARKERS = ("/checkpoint",)
-CAPTCHA_TITLE_MARKERS = ("captcha", "checkpoint")
+CAPTCHA_TITLE_MARKERS = (
+    "captcha",
+    "checkpoint",
+    "verificación",
+    "verificacion",
+    "comprueba que eres",
+)
 UNUSUAL_ACTIVITY_TITLE_MARKERS = (
     "unusual activity",
     "restricted",
     "suspicious activity",
+    "actividad inusual",
+    "restringida",
+    "actividad sospechosa",
+    "cuenta restringida",
 )
 SESSION_CLOSED_URL_MARKERS = ("/login", "/authwall")
-SESSION_CLOSED_TITLE_MARKERS = ("sign in", "inicia sesión")
+SESSION_CLOSED_TITLE_MARKERS = (
+    "sign in",
+    "inicia sesión",
+    "inicia sesion",
+    "entrar",
+)
 
 
 class RiskSignal(StrEnum):

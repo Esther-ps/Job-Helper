@@ -179,24 +179,27 @@ class ChromeSession:
                     else self._context.new_page()
                 )
             webdriver = probe_page.evaluate("navigator.webdriver")
-            cookie_names = (cookie["name"] for cookie in self._context.cookies())
             verdict = decide_session(
                 webdriver=webdriver is True,
-                cookie_names=cookie_names,
+                cookies=self._context.cookies(),
             )
         except BrowserSessionError:
+            self.close()
             raise
         except Exception as cause:
+            self.close()
             raise BrowserSessionError(
                 message="No se pudo conectar con el navegador.",
             ) from cause
         if verdict is SessionVerdict.AUTOMATION_DETECTED:
+            self.close()
             raise BrowserSessionError(
                 message="El navegador está en modo automatización."
             )
         if verdict is SessionVerdict.FIRST_LOGIN_REQUIRED:
+            self.close()
             raise BrowserSessionError(
-                message="No hay sesión de LinkedIn guardada.",
+                message="No hay sesión de LinkedIn guardada o la cookie no es válida.",
                 hint="Inicia sesión a mano con el modo «primer login».",
             )
 

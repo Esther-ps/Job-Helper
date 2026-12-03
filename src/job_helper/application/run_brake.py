@@ -26,6 +26,10 @@ class RiskDetectedError(Exception):
         )
 
 
+class RunPersistenceError(Exception):
+    """No se pudo persistir el bloqueo o el registro de la ejecución."""
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -82,7 +86,12 @@ class RunBrake:
             return
 
         self._ended = True
-        self._blocker.block(signal=signal.value, when=visited_at)
+        try:
+            self._blocker.block(signal=signal.value, when=visited_at)
+        except OSError as cause:
+            raise RunPersistenceError(
+                "No se pudo guardar el bloqueo de la ejecución."
+            ) from cause
         self._write_run_log(
             finished_at=self._clock(),
             signal=signal,
@@ -109,18 +118,23 @@ class RunBrake:
         result: str,
     ) -> None:
         assert self._started_at is not None
-        self._log_writer.write(
-            RunLogEntry(
-                started_at=self._started_at,
-                finished_at=finished_at,
-                pages=tuple(self._pages),
-                max_searches=self._max_searches,
-                max_offers_opened=self._max_offers_opened,
-                max_profiles_visited=self._max_profiles_visited,
-                signal=signal,
-                result=result,
+        try:
+            self._log_writer.write(
+                RunLogEntry(
+                    started_at=self._started_at,
+                    finished_at=finished_at,
+                    pages=tuple(self._pages),
+                    max_searches=self._max_searches,
+                    max_offers_opened=self._max_offers_opened,
+                    max_profiles_visited=self._max_profiles_visited,
+                    signal=signal,
+                    result=result,
+                )
             )
-        )
+        except OSError as cause:
+            raise RunPersistenceError(
+                "No se pudo escribir el registro de la ejecución."
+            ) from cause
 
 
 def build_run_brake(
