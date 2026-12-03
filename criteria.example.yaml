@@ -31,6 +31,8 @@ company_trust_signals:
   - recruitment_agency_or_consultancy
   # Republicación de la oferta
   - repost
+# Idiomas que la persona puede usar en el puesto (filtro positivo)
+accepted_languages: ["español", "inglés"]
 # Preferencias que influyen en la puntuación
 preferences:
   # Ubicaciones aceptables para el puesto
@@ -41,10 +43,8 @@ preferences:
     minimum: 36000
     # Salario deseado
     desired: 50000
-  # Modalidades de trabajo aceptables
-  modalities: [remote]
-  # Idiomas que la persona puede usar en el puesto (filtro positivo)
-  accepted_languages: ["español", "inglés"]
+  # Modalidad principal preferida (filtro positivo de modalidad)
+  primary_modality: remote
   # Rangos de tamaño de empresa aceptables (número de empleados)
   company_size:
     -

@@ -44,7 +44,7 @@ def _entry(
         ),
         max_searches=2,
         max_offers_opened=7,
-        max_profiles_visited=4,
+        max_profiles_visited=3,
         signal=signal,
         result=result,
     )
@@ -70,7 +70,7 @@ def test_write_solo_escribe_las_claves_del_contrato(tmp_path: Path) -> None:
         ],
         "max_searches": 2,
         "max_offers_opened": 7,
-        "max_profiles_visited": 4,
+        "max_profiles_visited": 3,
         "signal": "captcha",
         "result": "stopped_by_risk",
     }

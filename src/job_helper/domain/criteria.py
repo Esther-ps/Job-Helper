@@ -5,8 +5,12 @@ from __future__ import annotations
 from pydantic import field_validator, model_validator
 
 from job_helper.domain.job_offer import WorkModality
+from job_helper.domain.model import DomainModel
 from job_helper.shared.errors import domain_error
-from job_helper.shared.model import DomainModel
+
+HARD_MAX_SEARCHES = 3
+HARD_MAX_OFFERS_OPENED = 30
+HARD_MAX_PROFILES_VISITED = 3
 
 
 def _coerce_tuple(value: object) -> tuple:
@@ -35,6 +39,16 @@ class ExecutionLimits(DomainModel):
     max_profiles_visited: int
     fit_threshold: int
 
+    @model_validator(mode="after")
+    def _enforce_hard_caps(self) -> ExecutionLimits:
+        if self.max_searches > HARD_MAX_SEARCHES:
+            raise domain_error("criteria.limits", "max_searches")
+        if self.max_offers_opened > HARD_MAX_OFFERS_OPENED:
+            raise domain_error("criteria.limits", "max_offers_opened")
+        if self.max_profiles_visited > HARD_MAX_PROFILES_VISITED:
+            raise domain_error("criteria.limits", "max_profiles_visited")
+        return self
+
 
 class SalaryPreference(DomainModel):
     minimum: int
@@ -49,15 +63,12 @@ class CompanySizeRange(DomainModel):
 class Preferences(DomainModel):
     locations: tuple[str, ...]
     salary: SalaryPreference
-    modalities: tuple[WorkModality, ...]
+    primary_modality: WorkModality
     company_size: tuple[CompanySizeRange, ...]
-    accepted_languages: tuple[str, ...] = ()
 
     @field_validator(
         "locations",
-        "modalities",
         "company_size",
-        "accepted_languages",
         mode="before",
     )
     @classmethod
@@ -140,12 +151,18 @@ class Criteria(DomainModel):
     searches: tuple[SearchCriteria, ...]
     limits: ExecutionLimits
     company_trust_signals: tuple[str, ...]
+    accepted_languages: tuple[str, ...] = ()
     preferences: Preferences
     exclusions: Exclusions
     rubric: RubricWeights
     rules: ScoringRules
 
-    @field_validator("searches", "company_trust_signals", mode="before")
+    @field_validator(
+        "searches",
+        "company_trust_signals",
+        "accepted_languages",
+        mode="before",
+    )
     @classmethod
     def _list_to_tuple(cls, value: object) -> tuple:
         return _coerce_tuple(value)
@@ -167,9 +184,17 @@ def criteria_from_mapping(data: dict) -> Criteria:
         searches.append(entry)
 
     preferences_raw = dict(data.get("preferences", {}))
-    if "modalities" not in preferences_raw and "modality" in preferences_raw:
-        preferences_raw["modalities"] = (preferences_raw.pop("modality"),)
-    preferences_raw.setdefault("accepted_languages", ())
+    if "primary_modality" not in preferences_raw:
+        if "modalities" in preferences_raw:
+            modalities = preferences_raw.pop("modalities")
+            if isinstance(modalities, list | tuple) and modalities:
+                preferences_raw["primary_modality"] = modalities[0]
+        elif "modality" in preferences_raw:
+            preferences_raw["primary_modality"] = preferences_raw.pop("modality")
+
+    accepted_languages = data.get("accepted_languages")
+    if accepted_languages is None:
+        accepted_languages = preferences_raw.pop("accepted_languages", ())
 
     if "company_trust_signals" in data:
         trust_signals = data["company_trust_signals"]
@@ -184,6 +209,7 @@ def criteria_from_mapping(data: dict) -> Criteria:
         "searches": tuple(searches),
         "limits": data["limits"],
         "company_trust_signals": trust_signals,
+        "accepted_languages": accepted_languages,
         "preferences": preferences_raw,
         "exclusions": data["exclusions"],
         "rubric": data["rubric"],

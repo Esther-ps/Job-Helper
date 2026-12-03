@@ -8,8 +8,7 @@ import yaml
 from pydantic import ValidationError
 
 from job_helper.domain.criteria import Criteria, criteria_from_mapping
-from job_helper.domain.errors import DomainError
-from job_helper.shared.errors import domain_error
+from job_helper.shared.errors import DomainError, domain_error
 
 
 def load_criteria(path: Path | str) -> Criteria:

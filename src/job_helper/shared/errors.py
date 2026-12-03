@@ -10,6 +10,7 @@ _LABELS: Final = frozenset(
     {
         "criteria",
         "criteria.load",
+        "criteria.limits",
         "criteria.rubric",
         "volume_budget",
         "volume_budget.searches",
@@ -24,6 +25,9 @@ _REASONS: Final = {
     "sum": {"kind": "VALIDATION"},
     "exceeded": {"kind": "VALIDATION"},
     "unreadable": {"kind": "VALIDATION"},
+    "max_searches": {"kind": "VALIDATION"},
+    "max_offers_opened": {"kind": "VALIDATION"},
+    "max_profiles_visited": {"kind": "VALIDATION"},
 }
 
 _MESSAGES: Final = {
@@ -32,6 +36,15 @@ _MESSAGES: Final = {
     "criteria.load.invalid": "El fichero de criterios no es válido",
     "criteria.load.missing": "No se encontró el fichero de criterios",
     "criteria.load.unreadable": "No se pudo leer el fichero de criterios",
+    "criteria.limits.max_searches": (
+        "El límite de búsquedas no puede superar el tope duro de la ejecución"
+    ),
+    "criteria.limits.max_offers_opened": (
+        "El límite de ofertas abiertas no puede superar el tope duro de la ejecución"
+    ),
+    "criteria.limits.max_profiles_visited": (
+        "El límite de perfiles visitados no puede superar el tope duro de la ejecución"
+    ),
     "volume_budget.searches.exceeded": (
         "Se alcanzó el límite de búsquedas de la ejecución"
     ),

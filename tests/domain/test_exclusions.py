@@ -159,7 +159,7 @@ def test_preferred_location_exclusion_non_remote(example_criteria) -> None:
     criteria = example_criteria.model_copy(
         update={
             "preferences": example_criteria.preferences.model_copy(
-                update={"modalities": (WorkModality.HYBRID,)}
+                update={"primary_modality": WorkModality.HYBRID}
             )
         }
     )
@@ -188,11 +188,11 @@ def test_unaccepted_language_exclusion(example_criteria) -> None:
     assert result.reason is ExclusionReason.UNACCEPTED_LANGUAGE
 
 
-def test_multiple_preferred_modalities_accepts_hybrid(example_criteria) -> None:
+def test_primary_modality_hybrid_accepts_hybrid(example_criteria) -> None:
     criteria = example_criteria.model_copy(
         update={
             "preferences": example_criteria.preferences.model_copy(
-                update={"modalities": (WorkModality.REMOTE, WorkModality.HYBRID)}
+                update={"primary_modality": WorkModality.HYBRID}
             )
         }
     )

@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from job_helper.domain.criteria import Criteria
-from job_helper.domain.errors import CriteriaLoadError, DomainError
 from job_helper.domain.job_offer import WorkModality
-from job_helper.infrastructure.storage.criteria_loader import load_criteria
+from job_helper.infrastructure.storage.criteria import load_criteria
+from job_helper.shared.errors import CriteriaLoadError, DomainError
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 EXAMPLE = ROOT / "criteria.example.yaml"
@@ -20,7 +20,8 @@ def test_load_criteria_example_file() -> None:
     assert isinstance(criteria, Criteria)
     search = criteria.searches[0]
     assert search.modalities == (WorkModality.REMOTE,)
-    assert criteria.preferences.accepted_languages == ("español", "inglés")
+    assert criteria.accepted_languages == ("español", "inglés")
+    assert criteria.preferences.primary_modality is WorkModality.REMOTE
     assert (
         sum(
             (
@@ -62,3 +63,16 @@ def test_load_criteria_invalid_rubric(tmp_path: Path) -> None:
     with pytest.raises(DomainError) as exc_info:
         load_criteria(path)
     assert exc_info.value.code == "criteria.rubric.sum"
+
+
+def test_load_criteria_rejects_limits_above_hard_cap(tmp_path: Path) -> None:
+    path = tmp_path / "criteria.yaml"
+    path.write_text(
+        EXAMPLE.read_text(encoding="utf-8").replace(
+            "max_searches: 3", "max_searches: 99"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(DomainError) as exc_info:
+        load_criteria(path)
+    assert exc_info.value.code == "criteria.limits.max_searches"

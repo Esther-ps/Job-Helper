@@ -156,9 +156,9 @@ def test_criteria_example_matches_contract() -> None:
     ):
         assert exclusions[key], f"La lista de exclusión «{key}» está vacía"
 
+    assert data["accepted_languages"] == ["español", "inglés"]
     preferences = data["preferences"]
-    assert preferences["modalities"] == ["remote"]
-    assert preferences["accepted_languages"] == ["español", "inglés"]
+    assert preferences["primary_modality"] == "remote"
     assert data["company_trust_signals"] == TRUST_SIGNALS
     assert "company_trust_signals" not in preferences
     assert "company_trust_signals" not in data.get("rules", {})

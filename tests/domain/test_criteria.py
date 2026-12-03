@@ -3,7 +3,7 @@
 import pytest
 
 from job_helper.domain.criteria import RubricWeights, validate_rubric_weights
-from job_helper.domain.errors import DomainError
+from job_helper.shared.errors import DomainError
 
 
 def _valid_rubric() -> RubricWeights:

@@ -34,7 +34,7 @@ def test_ejecucion_frenada_deja_bloqueo_y_log_reales(tmp_path: Path) -> None:
         limits=ExecutionLimits(
             max_searches=2,
             max_offers_opened=7,
-            max_profiles_visited=4,
+            max_profiles_visited=3,
             fit_threshold=85,
         )
     )
@@ -72,7 +72,7 @@ def test_ejecucion_frenada_deja_bloqueo_y_log_reales(tmp_path: Path) -> None:
         ],
         "max_searches": 2,
         "max_offers_opened": 7,
-        "max_profiles_visited": 4,
+        "max_profiles_visited": 3,
         "signal": "captcha",
         "result": "stopped_by_risk",
     }
