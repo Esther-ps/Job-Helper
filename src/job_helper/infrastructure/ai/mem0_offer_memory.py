@@ -75,16 +75,10 @@ class Mem0OfferMemory:
 def _build_mem0_config(
     data_dir: Path,
     *,
-    groq_api_key: str,
-    groq_model: str,
+    groq_api_key: str = "",
+    groq_model: str = "",
 ) -> dict[str, Any]:
-    if not groq_api_key:
-        msg = "Falta la variable de entorno GROQ_API_KEY para inicializar Mem0."
-        raise ValueError(msg)
-    if not groq_model:
-        msg = "Falta la variable de entorno GROQ_MODEL para inicializar Mem0."
-        raise ValueError(msg)
-    return {
+    config: dict[str, Any] = {
         "vector_store": {
             "provider": "qdrant",
             "config": {
@@ -98,15 +92,17 @@ def _build_mem0_config(
             "provider": "fastembed",
             "config": {"model": _FASTEMBED_MODEL},
         },
-        "llm": {
+        "history_db_path": str(data_dir / "mem0-history.db"),
+    }
+    if groq_api_key and groq_model:
+        config["llm"] = {
             "provider": "groq",
             "config": {
                 "model": groq_model,
                 "api_key": groq_api_key,
             },
-        },
-        "history_db_path": str(data_dir / "mem0-history.db"),
-    }
+        }
+    return config
 
 
 def _fit_memory_text(fit: OfferFit) -> str:

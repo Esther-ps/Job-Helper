@@ -20,6 +20,18 @@ def _tokenize(value: str) -> list[str]:
     return _TOKEN_RE.findall(normalize_text(value))
 
 
+def unique_tokens(text: str) -> tuple[str, ...]:
+    """Tokens únicos del texto, en orden de primera aparición."""
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for token in _tokenize(text):
+        if token in seen:
+            continue
+        seen.add(token)
+        ordered.append(token)
+    return tuple(ordered)
+
+
 def contains_whole_phrase(haystack: str, phrase: str) -> bool:
     cleaned = phrase.strip()
     if not cleaned:

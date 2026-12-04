@@ -117,23 +117,6 @@ class _Memory:
         return frozenset(self._known)
 
 
-class _FitModel:
-    def __init__(self, fit: OfferFit) -> None:
-        self._fit = fit
-        self.calls: list[str] = []
-
-    def score(
-        self,
-        offer: JobOffer,
-        *,
-        criteria: Criteria,
-        profile_text: str,
-    ) -> OfferFit:
-        del criteria, profile_text
-        self.calls.append(offer.linkedin_id)
-        return self._fit.model_copy(update={"offer": offer})
-
-
 def _table_columns(conn: sqlite3.Connection) -> tuple[str, ...]:
     rows = conn.execute("PRAGMA table_info(offer_scores)").fetchall()
     return tuple(row[1] for row in rows)
@@ -214,7 +197,6 @@ def test_sqlite_write_failure_raises_technical_store_error(
     db = tmp_path / "offer-scores.sqlite"
     store = SqliteOfferScoreStore(db)
     offer = _offer("job-fail-store")
-    fit_model = _FitModel(_fit(offer))
     memory = _Memory()
     secret_profile = "texto-secreto-perfil-no-en-error"
 
@@ -228,8 +210,7 @@ def test_sqlite_write_failure_raises_technical_store_error(
         score_offers(
             offers=(offer,),
             criteria=_criteria(),
-            profile_text=secret_profile,
-            fit_model=fit_model,
+            profile_text="Python mid remoto",
             score_store=store,
             offer_memory=memory,
         )

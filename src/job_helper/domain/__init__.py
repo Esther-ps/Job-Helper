@@ -18,6 +18,7 @@ from job_helper.domain.offer_fit import (
     sort_by_score_desc,
     validate_fit_score,
 )
+from job_helper.domain.offer_scoring import score_offer
 from job_helper.domain.text_matching import contains_whole_phrase, normalize_text
 from job_helper.domain.volume_budget import VolumeBudget
 from job_helper.shared.errors import (
@@ -53,5 +54,6 @@ __all__ = [
     "fail",
     "find_exclusion",
     "normalize_text",
+    "score_offer",
     "validate_rubric_weights",
 ]

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import pytest
-
+from job_helper.application.fit_explainer import FitExplanation
 from job_helper.application.offer_score_store import OfferScoreRecord
-from job_helper.application.offer_scoring import FitModelError, score_offers
+from job_helper.application.offer_scoring import score_offers
 from job_helper.domain.criteria import (
     CompanySizeRange,
     Criteria,
@@ -18,8 +17,8 @@ from job_helper.domain.criteria import (
     SearchCriteria,
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.offer_fit import OfferFit, OfferScoreStatus, build_offer_fit
-from job_helper.shared.errors import DomainError
+from job_helper.domain.offer_fit import OfferScoreStatus, build_offer_fit
+from job_helper.domain.offer_scoring import score_offer
 
 
 def _criteria(*, fit_threshold: int = 70) -> Criteria:
@@ -69,77 +68,77 @@ def _criteria(*, fit_threshold: int = 70) -> Criteria:
     )
 
 
-def _card(linkedin_id: str, *, salary_annual_eur: int | None = None) -> JobOffer:
+_PROFILE_GOOD = "Python mid remoto"
+
+
+def _card(
+    linkedin_id: str,
+    *,
+    location: str = "Madrid",
+    modality: WorkModality = WorkModality.REMOTE,
+    description: str = "Stack Python.",
+    seniority: str = "mid",
+    salary_annual_eur: int | None = None,
+) -> JobOffer:
     return JobOffer(
         linkedin_id=linkedin_id,
         title="Backend Developer",
         company="Acme",
-        location="Madrid",
-        modality=WorkModality.REMOTE,
-        description="Stack Python. Sin cifra salarial en la ficha.",
+        location=location,
+        modality=modality,
+        description=description,
         salary_annual_eur=salary_annual_eur,
-        seniority="mid",
+        seniority=seniority,
         contract_type="indefinido",
         sector="software",
         url=f"https://example.test/job/{linkedin_id}",
     )
 
 
-class FakeFitModel:
+class FakeFitExplainer:
     def __init__(
         self,
         *,
-        fits_by_id: dict[str, OfferFit] | None = None,
         error_on_id: str | None = None,
-        invalid_score_on_id: str | None = None,
+        explanation: str = "Encaje por stack y modalidad.",
+        strengths: tuple[str, ...] = ("Python", "remoto"),
+        unmet: tuple[str, ...] = ("kubernetes",),
     ) -> None:
-        self._fits_by_id = fits_by_id or {}
         self._error_on_id = error_on_id
-        self._invalid_score_on_id = invalid_score_on_id
-        self.calls: list[str] = []
+        self._explanation = explanation
+        self._strengths = strengths
+        self._unmet = unmet
+        self.calls: list[tuple[str, int]] = []
 
-    def score(
+    def explain(
         self,
         offer: JobOffer,
         *,
         criteria: Criteria,
         profile_text: str,
-    ) -> OfferFit:
+        score: int,
+    ) -> FitExplanation:
         del criteria, profile_text
-        self.calls.append(offer.linkedin_id)
+        self.calls.append((offer.linkedin_id, score))
         if self._error_on_id == offer.linkedin_id:
-            raise RuntimeError("fallo técnico del proveedor")
-        if self._invalid_score_on_id == offer.linkedin_id:
-            return OfferFit(
-                offer=offer,
-                score=150,
-                explanation="x",
-                strengths=(),
-                unmet_requirements=(),
-                status=OfferScoreStatus.SEEN,
-            )
-        if offer.linkedin_id in self._fits_by_id:
-            return self._fits_by_id[offer.linkedin_id]
-        return OfferFit(
-            offer=offer,
-            score=75,
-            explanation="Encaje por stack y modalidad.",
-            strengths=("Python", "remoto"),
-            unmet_requirements=("kubernetes",),
-            status=OfferScoreStatus.SEEN,
+            raise RuntimeError("fallo técnico del explicador")
+        return FitExplanation(
+            explanation=self._explanation,
+            strengths=self._strengths,
+            unmet_requirements=self._unmet,
         )
 
 
 class FakeOfferScoreStore:
     def __init__(self) -> None:
         self._records: dict[str, OfferScoreRecord] = {}
-        self.put_calls: list[OfferFit] = []
+        self.put_calls: list[str] = []
 
     def get(self, linkedin_id: str) -> OfferScoreRecord | None:
         return self._records.get(linkedin_id)
 
-    def put(self, fit: OfferFit) -> None:
-        self.put_calls.append(fit)
+    def put(self, fit) -> None:
+        self.put_calls.append(fit.offer.linkedin_id)
         self._records[fit.offer.linkedin_id] = OfferScoreRecord(
             linkedin_id=fit.offer.linkedin_id,
             status=fit.status,
@@ -154,12 +153,20 @@ class FakeOfferScoreStore:
 
 
 class FakeOfferMemory:
-    def __init__(self, *, known: frozenset[str] | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        known: frozenset[str] | None = None,
+        fail_on_remember: bool = False,
+    ) -> None:
         self._known: set[str] = set(known or ())
-        self.remember_calls: list[OfferFit] = []
+        self.remember_calls: list[str] = []
+        self._fail_on_remember = fail_on_remember
 
-    def remember(self, fit: OfferFit) -> None:
-        self.remember_calls.append(fit)
+    def remember(self, fit) -> None:
+        if self._fail_on_remember:
+            raise RuntimeError("mem0 no disponible")
+        self.remember_calls.append(fit.offer.linkedin_id)
         self._known.add(fit.offer.linkedin_id)
 
     def known_ids(self) -> frozenset[str]:
@@ -169,125 +176,188 @@ class FakeOfferMemory:
 def _run(
     *,
     offers: tuple[JobOffer, ...],
-    fit_model: FakeFitModel,
     score_store: FakeOfferScoreStore,
     offer_memory: FakeOfferMemory,
     criteria: Criteria | None = None,
-    profile_text: str = "perfil de prueba",
-) -> tuple[OfferFit, ...]:
+    profile_text: str = _PROFILE_GOOD,
+    fit_explainer: FakeFitExplainer | None = None,
+):
     return score_offers(
         offers=offers,
         criteria=criteria or _criteria(),
         profile_text=profile_text,
-        fit_model=fit_model,
         score_store=score_store,
         offer_memory=offer_memory,
+        fit_explainer=fit_explainer,
     )
 
 
 def test_score_offers_returns_score_explanation_strengths_and_gaps() -> None:
     offer = _card("job-1")
-    fit_model = FakeFitModel()
+    explainer = FakeFitExplainer()
     store = FakeOfferScoreStore()
     memory = FakeOfferMemory()
 
     result = _run(
-        offers=(offer,), fit_model=fit_model, score_store=store, offer_memory=memory
+        offers=(offer,),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
     )
 
     assert len(result) == 1
     fit = result[0]
+    expected_score = score_offer(
+        offer, criteria=_criteria(), profile_text=_PROFILE_GOOD
+    )
+    assert fit.score == expected_score
     assert 0 <= fit.score <= 100
     assert fit.explanation
     assert fit.strengths == ("Python", "remoto")
     assert fit.unmet_requirements == ("kubernetes",)
     assert fit.status == OfferScoreStatus.SEEN
-    assert len(store.put_calls) == 1
-    assert len(memory.remember_calls) == 1
+    assert store.put_calls == ["job-1"]
+    assert memory.remember_calls == ["job-1"]
 
 
-def test_missing_salary_size_trust_not_penalized() -> None:
-    offer = _card("no-salary")
-    model_fit = OfferFit(
-        offer=offer,
-        score=82,
-        explanation=(
-            "Buen encaje de stack y seniority; la oferta no indica salario ni tamaño."
-        ),
-        strengths=("Python", "remoto"),
-        unmet_requirements=(),
-        status=OfferScoreStatus.SEEN,
+def test_explainer_cannot_change_score() -> None:
+    offer = _card("stable")
+    criteria = _criteria()
+    store_without = FakeOfferScoreStore()
+    store_with = FakeOfferScoreStore()
+    memory_without = FakeOfferMemory()
+    memory_with = FakeOfferMemory()
+    explainer = FakeFitExplainer()
+
+    without = _run(
+        offers=(offer,),
+        fit_explainer=None,
+        score_store=store_without,
+        offer_memory=memory_without,
+        criteria=criteria,
     )
-    fit_model = FakeFitModel(fits_by_id={"no-salary": model_fit})
-    store = FakeOfferScoreStore()
-    memory = FakeOfferMemory()
-
-    result = _run(
-        offers=(offer,), fit_model=fit_model, score_store=store, offer_memory=memory
+    with_explainer = _run(
+        offers=(offer,),
+        fit_explainer=explainer,
+        score_store=store_with,
+        offer_memory=memory_with,
+        criteria=criteria,
     )
 
-    assert result[0].score == 82
-    assert result[0].unmet_requirements == ()
-    assert "45000" not in result[0].explanation
-    assert "empleados" not in result[0].explanation.lower()
+    assert without[0].score == with_explainer[0].score
+    assert with_explainer[0].explanation
+    assert without[0].explanation == ""
 
 
 def test_persisted_ids_skipped_on_second_run() -> None:
     offer = _card("repeat")
-    fit_model = FakeFitModel()
+    explainer = FakeFitExplainer()
     store = FakeOfferScoreStore()
     memory = FakeOfferMemory()
 
     first = _run(
-        offers=(offer,), fit_model=fit_model, score_store=store, offer_memory=memory
+        offers=(offer,),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
     )
     assert len(first) == 1
 
     second = _run(
-        offers=(offer,), fit_model=fit_model, score_store=store, offer_memory=memory
+        offers=(offer,),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
     )
 
     assert second == ()
-    assert fit_model.calls == ["repeat"]
+    assert explainer.calls == [("repeat", first[0].score)]
     assert "repeat" in store.seen_ids()
     assert "repeat" in memory.known_ids()
 
 
-def test_fit_model_error_not_persisted() -> None:
-    offer = _card("fail")
-    secret_profile = "clave-groq-NUNCA-en-error-xyz"
-    fit_model = FakeFitModel(error_on_id="fail")
-    store = FakeOfferScoreStore()
-    memory = FakeOfferMemory()
-
-    with pytest.raises(FitModelError) as exc_info:
-        _run(
-            offers=(offer,),
-            fit_model=fit_model,
-            score_store=store,
-            offer_memory=memory,
-            profile_text=secret_profile,
-        )
-
-    assert secret_profile not in exc_info.value.message
-    assert store.put_calls == []
-    assert memory.remember_calls == []
-
-
-def test_empty_offers_does_not_call_model() -> None:
-    fit_model = FakeFitModel()
+def test_scoring_continues_without_explainer() -> None:
+    offer = _card("no-groq")
     store = FakeOfferScoreStore()
     memory = FakeOfferMemory()
 
     result = _run(
-        offers=(), fit_model=fit_model, score_store=store, offer_memory=memory
+        offers=(offer,),
+        fit_explainer=None,
+        score_store=store,
+        offer_memory=memory,
+    )
+
+    assert len(result) == 1
+    fit = result[0]
+    assert fit.score == score_offer(
+        offer, criteria=_criteria(), profile_text=_PROFILE_GOOD
+    )
+    assert fit.explanation == ""
+    assert fit.strengths == ()
+    assert fit.unmet_requirements == ()
+    assert store.put_calls == ["no-groq"]
+
+
+def test_explainer_error_still_persists_score() -> None:
+    offer = _card("fail-explain")
+    explainer = FakeFitExplainer(error_on_id="fail-explain")
+    store = FakeOfferScoreStore()
+    memory = FakeOfferMemory()
+
+    result = _run(
+        offers=(offer,),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
+    )
+
+    assert len(result) == 1
+    fit = result[0]
+    assert fit.score == score_offer(
+        offer, criteria=_criteria(), profile_text=_PROFILE_GOOD
+    )
+    assert fit.explanation == ""
+    assert fit.strengths == ()
+    assert fit.unmet_requirements == ()
+    assert store.put_calls == ["fail-explain"]
+    assert memory.remember_calls == ["fail-explain"]
+
+
+def test_memory_failure_does_not_abort_scoring() -> None:
+    offer = _card("mem-fail")
+    store = FakeOfferScoreStore()
+    memory = FakeOfferMemory(fail_on_remember=True)
+
+    result = _run(
+        offers=(offer,),
+        fit_explainer=None,
+        score_store=store,
+        offer_memory=memory,
+    )
+
+    assert len(result) == 1
+    assert store.put_calls == ["mem-fail"]
+    assert memory.remember_calls == []
+
+
+def test_empty_offers_does_not_call_explainer() -> None:
+    explainer = FakeFitExplainer()
+    store = FakeOfferScoreStore()
+    memory = FakeOfferMemory()
+
+    result = _run(
+        offers=(),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
     )
 
     assert result == ()
-    assert fit_model.calls == []
+    assert explainer.calls == []
 
 
-def test_already_persisted_id_skips_model() -> None:
+def test_already_persisted_id_skips_explainer() -> None:
     offer = _card("known")
     store = FakeOfferScoreStore()
     prior = build_offer_fit(
@@ -299,69 +369,60 @@ def test_already_persisted_id_skips_model() -> None:
         fit_threshold=70,
     )
     store.put(prior)
-    fit_model = FakeFitModel()
+    explainer = FakeFitExplainer()
     memory = FakeOfferMemory()
 
     result = _run(
-        offers=(offer,), fit_model=fit_model, score_store=store, offer_memory=memory
+        offers=(offer,),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
     )
 
     assert result == ()
-    assert fit_model.calls == []
+    assert explainer.calls == []
 
 
 def test_score_offers_filters_and_sorts_by_threshold() -> None:
     """Escenario 2 vía aplicación: umbral y orden descendente."""
-    offers = (_card("low"), _card("high"), _card("mid"))
-    fits = {
-        "low": OfferFit(
-            offer=offers[0],
-            score=50,
-            explanation="bajo",
-            strengths=(),
-            unmet_requirements=(),
-            status=OfferScoreStatus.DISCARDED,
+    offers = (
+        _card(
+            "low",
+            location="Barcelona",
+            modality=WorkModality.ONSITE,
+            seniority="director",
+            description="Otro stack.",
         ),
-        "high": OfferFit(
-            offer=offers[1],
-            score=90,
-            explanation="alto",
-            strengths=(),
-            unmet_requirements=(),
-            status=OfferScoreStatus.SEEN,
+        _card("high", description="Stack Python mid remoto."),
+        _card(
+            "mid",
+            description="Stack Python.",
+            seniority="mid",
         ),
-        "mid": OfferFit(
-            offer=offers[2],
-            score=75,
-            explanation="medio",
-            strengths=(),
-            unmet_requirements=(),
-            status=OfferScoreStatus.SEEN,
-        ),
-    }
-    fit_model = FakeFitModel(fits_by_id=fits)
+    )
+    explainer = FakeFitExplainer()
     store = FakeOfferScoreStore()
     memory = FakeOfferMemory()
+    criteria = _criteria()
+
+    scores = {
+        offer.linkedin_id: score_offer(
+            offer, criteria=criteria, profile_text=_PROFILE_GOOD
+        )
+        for offer in offers
+    }
+    assert scores["low"] < criteria.limits.fit_threshold
+    assert scores["high"] >= criteria.limits.fit_threshold
+    assert scores["mid"] >= criteria.limits.fit_threshold
+    assert scores["high"] > scores["mid"]
 
     result = _run(
-        offers=offers, fit_model=fit_model, score_store=store, offer_memory=memory
+        offers=offers,
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
+        criteria=criteria,
     )
 
     assert [fit.offer.linkedin_id for fit in result] == ["high", "mid"]
-    assert all(fit.score >= 70 for fit in result)
-
-
-def test_invalid_model_score_raises_domain_error_without_persist() -> None:
-    offer = _card("bad-score")
-    fit_model = FakeFitModel(invalid_score_on_id="bad-score")
-    store = FakeOfferScoreStore()
-    memory = FakeOfferMemory()
-
-    with pytest.raises(DomainError) as exc_info:
-        _run(
-            offers=(offer,), fit_model=fit_model, score_store=store, offer_memory=memory
-        )
-
-    assert exc_info.value.code == "offer_fit.invalid"
-    assert store.put_calls == []
-    assert memory.remember_calls == []
+    assert all(fit.score >= criteria.limits.fit_threshold for fit in result)

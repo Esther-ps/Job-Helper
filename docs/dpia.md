@@ -8,7 +8,7 @@ Reglamento (UE) 2016/679, art. 35. Fecha: 2026-12-04.
 - **Rol en el tratamiento:** Pendiente de declaración por la titular; la constitución no tiene sección «Datos personales» y no se amplía en esta entrega.
 - **Interesados:** Titular (perfil y criterios) y terceros visibles en las ofertas de LinkedIn que se listan y abren.
 - **Categorías especiales:** No se tratan categorías del art. 9 RGPD en esta entrega.
-- **Estado de la DPIA:** Sin evaluación formal aprobada. Esta entrega documenta la recogida de ofertas y el envío a Groq de perfil y texto de oferta para puntuar encaje (DP-14; RGPD 35).
+- **Estado de la DPIA:** Sin evaluación formal aprobada. Esta entrega documenta la recogida de ofertas, la puntuación local y el envío a Groq de perfil y texto de oferta para explicar encaje (DP-14; RGPD 35).
 
 Fuente: docs/CONSTITUTION.md (sin sección «Datos personales»); `src/job_helper/application/offer_collection.py`; `src/job_helper/infrastructure/ai/groq_fit_model.py`
 
@@ -16,13 +16,13 @@ Fuente: docs/CONSTITUTION.md (sin sección «Datos personales»); `src/job_helpe
 
 ## 1. Descripción del tratamiento y sus fines
 
-Ayuda personal a buscar empleo: la titular copia plantillas a `profile.md` y `criteria.yaml` en local (ignorados por git), rellena perfil libre y criterios estructurados. `collect_offers` lista tarjetas y abre fichas de LinkedIn; el llamador pasa `seen_ids=score_store.seen_ids()` (ids vistos y descartados persistidos en SQLite). `score_offers` puntúa esas ofertas (también usa `offer_memory.known_ids()`): Groq recibe el texto de `profile.md`, la rúbrica y preferencias de `Criteria`, y los campos de `JobOffer` usados para puntuar (incluye la descripción). No se envían datos de contacto (no hay ese campo en `JobOffer`) ni el almacén local. Finalidad: puntuación de encaje; la titular decide las candidaturas. SQLite vive en `data/offer-scores.sqlite`; Mem0 en `data/mem0-qdrant` (Qdrant embebido) y `data/mem0-history.db`. El único destino externo de perfil y texto de oferta es Groq. Para borrar las copias locales se eliminan a mano esos caminos o la carpeta `data/`.
+Ayuda personal a buscar empleo: la titular copia plantillas a `profile.md` y `criteria.yaml` en local (ignorados por git), rellena perfil libre y criterios estructurados. `collect_offers` lista tarjetas y abre fichas de LinkedIn; el llamador pasa `seen_ids=score_store.seen_ids()` (ids vistos y descartados persistidos en SQLite). `score_offers` puntúa en el PC con `score_offer` (también usa `offer_memory.known_ids()`). Groq recibe el texto de `profile.md`, la rúbrica y preferencias de `Criteria`, los campos de `JobOffer` (incluye la descripción) y la puntuación ya calculada, solo para redactar explicación. No se envían datos de contacto (no hay ese campo en `JobOffer`) ni el almacén local. Finalidad: puntuación de encaje local y texto de apoyo; la titular decide las candidaturas. SQLite vive en `data/offer-scores.sqlite`; Mem0 en `data/mem0-qdrant` (Qdrant embebido) y `data/mem0-history.db`, con FastEmbed local (sin API). El único destino externo de perfil y texto de oferta es Groq, y solo si hay explicación. Para borrar las copias locales se eliminan a mano esos caminos o la carpeta `data/`.
 
 Fuente: README.md; .gitignore; profile.example.md; `src/job_helper/infrastructure/ai/groq_fit_model.py`
 
 ## 2. Necesidad y proporcionalidad
 
-Minimización: plantillas en el repo con datos ficticios; el contacto visible en la ficha no se guarda. SQLite y Mem0 persisten `linkedin_id`, estado, puntuación y motivos; no persisten la descripción ni datos de contacto. Conservación: local bajo control de la titular, más el envío a Groq para puntuar; sin backup en el repositorio.
+Minimización: plantillas en el repo con datos ficticios; el contacto visible en la ficha no se guarda. SQLite y Mem0 persisten `linkedin_id`, estado, puntuación y motivos; no persisten la descripción ni datos de contacto. Conservación: local bajo control de la titular, más el envío a Groq para explicar (opcional); FastEmbed sin API; sin backup en el repositorio.
 
 Fuente: README.md; docs/CONSTITUTION.md, sección «Principios»; `src/job_helper/application/offer_collection.py`
 
@@ -40,7 +40,7 @@ Fuente: README.md; docs/CONSTITUTION.md, sección «Principios»; `src/job_helpe
 
 Fuente: docs/CONSTITUTION.md; docs/security.md
 
-> **Nota DP-14 (RGPD 35):** Groq puntúa encaje; no hay decisión automatizada sobre terceros ni sobre candidaturas. La titular acepta el riesgo en entorno personal. Revisar esta evaluación si cambia el proveedor o si se envían más campos.
+> **Nota DP-14 (RGPD 35):** las reglas locales puntúan el encaje; Groq redacta texto de apoyo. No hay decisión automatizada sobre terceros ni sobre candidaturas. La titular acepta el riesgo en entorno personal. Revisar esta evaluación si cambia el proveedor o si se envían más campos.
 
 ## 4. Medidas previstas
 
@@ -49,8 +49,8 @@ Fuente: docs/CONSTITUTION.md; docs/security.md
 | Filtración git | `profile.md` y `criteria.yaml` en `.gitignore`; revisión antes de commit | Hecha en repo |
 | Sesión navegador | Uso local de Chrome; sin credenciales en git | Parcial |
 | Recogida automatizada | `collect_offers` con `seen_ids=score_store.seen_ids()`, exclusiones y cupos; contacto de ficha no persistido | Hecha en código |
-| Inferencias modelo | Humano decide candidaturas; umbral y orden locales; lista acotada 0–5 | Hecha en código |
-| Envío a Groq | Solo perfil, criterios y campos de `JobOffer` para puntuar; clave en `.env` ignorado; Mem0 y SQLite locales sin descripción ni contacto | Hecha en código |
+| Inferencias modelo | Humano decide candidaturas; puntuación, umbral y orden locales; lista acotada 0–5 | Hecha en código |
+| Envío a Groq | Solo perfil, criterios y campos de `JobOffer` para explicar; clave en `.env` ignorado; Mem0 (FastEmbed) y SQLite locales sin descripción ni contacto | Hecha en código |
 
 Fuente: .gitignore; docs/CONSTITUTION.md; `src/job_helper/application/offer_collection.py`
 
@@ -67,7 +67,7 @@ Fuente: README.md; pyproject.toml (sin Langfuse)
 
 ## Revisión
 
-La titular del proyecto revisa esta evaluación al declarar datos personales en la constitución, al cambiar de proveedor de IA o al enviar más categorías de datos. Esta entrega documenta el envío a Groq y la persistencia local sin ampliar la constitución.
+La titular del proyecto revisa esta evaluación al declarar datos personales en la constitución, al cambiar de proveedor de IA o al enviar más categorías de datos. Esta entrega documenta la puntuación local, el envío a Groq para explicar y la persistencia local sin ampliar la constitución.
 
 Fuente: docs/CONSTITUTION.md; `src/job_helper/infrastructure/ai/groq_fit_model.py`
 

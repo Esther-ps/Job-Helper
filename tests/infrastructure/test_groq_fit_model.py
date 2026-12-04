@@ -1,4 +1,4 @@
-"""Adaptador GroqFitModel sin red y comprobaciones de .env (escenarios 6 y 7)."""
+"""Adaptador GroqFitExplainer sin red y comprobaciones de .env (escenarios 6 y 7)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from job_helper.application.fit_explainer import FitExplanation
 from job_helper.domain.criteria import (
     CompanySizeRange,
     Criteria,
@@ -23,9 +24,10 @@ from job_helper.domain.criteria import (
     SearchCriteria,
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.offer_fit import OfferScoreStatus
-from job_helper.infrastructure.ai.groq_fit_model import _SYSTEM_PROMPT, GroqFitModel
-from job_helper.shared.errors import DomainError
+from job_helper.infrastructure.ai.groq_fit_model import (
+    _SYSTEM_PROMPT,
+    GroqFitExplainer,
+)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 AI_PACKAGE = ROOT / "src" / "job_helper" / "infrastructure" / "ai"
@@ -108,54 +110,77 @@ def _mock_client(*, content: str) -> MagicMock:
     return client
 
 
-def _model(
+def _explainer(
     client: MagicMock,
     *,
     api_key: str = "test-api-key",
     model: str = "test-model",
-) -> GroqFitModel:
-    return GroqFitModel(api_key=api_key, model=model, client=client)
+) -> GroqFitExplainer:
+    return GroqFitExplainer(api_key=api_key, model=model, client=client)
 
 
-def test_score_maps_mock_completion_to_offer_fit(example_criteria) -> None:
+def test_explain_maps_mock_completion_to_fit_explanation(example_criteria) -> None:
     payload = {
-        "score": 82,
         "explanation": "Buen encaje de stack y modalidad.",
         "strengths": ["Python", "remoto"],
         "unmet_requirements": ["Kubernetes"],
     }
     client = _mock_client(content=json.dumps(payload))
-    model = _model(client)
+    explainer = _explainer(client)
 
-    fit = model.score(
+    result = explainer.explain(
         _offer(),
         criteria=example_criteria,
         profile_text="Perfil breve de prueba.",
+        score=82,
     )
 
-    assert fit.score == 82
-    assert fit.explanation == payload["explanation"]
-    assert fit.strengths == tuple(payload["strengths"])
-    assert fit.unmet_requirements == tuple(payload["unmet_requirements"])
-    assert fit.status == OfferScoreStatus.SEEN
-    assert fit.offer.linkedin_id == "1234567890"
+    assert isinstance(result, FitExplanation)
+    assert result.explanation == payload["explanation"]
+    assert result.strengths == tuple(payload["strengths"])
+    assert result.unmet_requirements == tuple(payload["unmet_requirements"])
     client.chat.completions.create.assert_called_once()
 
 
-def test_score_uses_json_schema_response_format(example_criteria) -> None:
+def test_explain_ignores_score_field_in_model_json(example_criteria) -> None:
+    payload = {
+        "score": 99,
+        "explanation": "El modelo intentó fijar puntuación.",
+        "strengths": [],
+        "unmet_requirements": [],
+    }
+    client = _mock_client(content=json.dumps(payload))
+    explainer = _explainer(client)
+
+    result = explainer.explain(
+        _offer(),
+        criteria=example_criteria,
+        profile_text="texto",
+        score=42,
+    )
+
+    assert result.explanation == payload["explanation"]
+    assert not hasattr(result, "score")
+
+
+def test_explain_uses_json_schema_without_score(example_criteria) -> None:
     client = _mock_client(
         content=json.dumps(
             {
-                "score": 70,
                 "explanation": "Aceptable.",
                 "strengths": [],
                 "unmet_requirements": [],
             }
         )
     )
-    model = _model(client, model="llama-test")
+    explainer = _explainer(client, model="llama-test")
 
-    model.score(_offer(), criteria=example_criteria, profile_text="texto")
+    explainer.explain(
+        _offer(),
+        criteria=example_criteria,
+        profile_text="texto",
+        score=70,
+    )
 
     kwargs = client.chat.completions.create.call_args.kwargs
     assert kwargs["model"] == "llama-test"
@@ -163,15 +188,15 @@ def test_score_uses_json_schema_response_format(example_criteria) -> None:
     response_format = kwargs["response_format"]
     assert response_format["type"] == "json_schema"
     schema = response_format["json_schema"]["schema"]
-    assert schema["properties"]["score"]["minimum"] == 0
-    assert schema["properties"]["score"]["maximum"] == 100
+    assert "score" not in schema["properties"]
     assert set(schema["required"]) == {
-        "score",
         "explanation",
         "strengths",
         "unmet_requirements",
     }
     user_message = kwargs["messages"][1]["content"]
+    assert "domain_score" in user_message
+    assert '"domain_score": 70' in user_message
     assert "profile_text" in user_message
     assert "offer" in user_message
 
@@ -182,34 +207,27 @@ def test_system_prompt_does_not_penalize_missing_salary_size_or_trust() -> None:
         in _SYSTEM_PROMPT
     )
     assert (
-        "Si falta salario, tamaño o confianza en la oferta, no penalices ese aspecto."
+        "Si falta salario, tamaño o confianza en la oferta, no penalices ese aspecto"
         in _SYSTEM_PROMPT
     )
 
 
-def test_score_raises_on_invalid_json(example_criteria) -> None:
+def test_system_prompt_does_not_recalculate_domain_score() -> None:
+    assert "no la recalcules" in _SYSTEM_PROMPT
+    assert "reglas objetivas" in _SYSTEM_PROMPT
+
+
+def test_explain_raises_on_invalid_json(example_criteria) -> None:
     client = _mock_client(content="no es json")
-    model = _model(client)
+    explainer = _explainer(client)
 
     with pytest.raises(ValueError, match="JSON válido"):
-        model.score(_offer(), criteria=example_criteria, profile_text="x")
-
-
-def test_score_raises_on_score_out_of_range(example_criteria) -> None:
-    client = _mock_client(
-        content=json.dumps(
-            {
-                "score": 150,
-                "explanation": "x",
-                "strengths": [],
-                "unmet_requirements": [],
-            }
+        explainer.explain(
+            _offer(),
+            criteria=example_criteria,
+            profile_text="x",
+            score=50,
         )
-    )
-    model = _model(client)
-
-    with pytest.raises(DomainError):
-        model.score(_offer(), criteria=example_criteria, profile_text="x")
 
 
 def test_init_requires_groq_env_when_not_passed(
@@ -219,11 +237,11 @@ def test_init_requires_groq_env_when_not_passed(
     monkeypatch.delenv("GROQ_MODEL", raising=False)
 
     with pytest.raises(ValueError, match="GROQ_API_KEY"):
-        GroqFitModel(client=MagicMock())
+        GroqFitExplainer(client=MagicMock())
 
     monkeypatch.setenv("GROQ_API_KEY", "k")
     with pytest.raises(ValueError, match="GROQ_MODEL"):
-        GroqFitModel(client=MagicMock())
+        GroqFitExplainer(client=MagicMock())
 
 
 def test_injected_client_does_not_instantiate_groq_sdk(
@@ -239,15 +257,19 @@ def test_injected_client_does_not_instantiate_groq_sdk(
     client = _mock_client(
         content=json.dumps(
             {
-                "score": 60,
                 "explanation": "ok",
                 "strengths": [],
                 "unmet_requirements": [],
             }
         )
     )
-    model = GroqFitModel(api_key="k", model="m", client=client)
-    model.score(_offer(), criteria=example_criteria, profile_text="p")
+    explainer = GroqFitExplainer(api_key="k", model="m", client=client)
+    explainer.explain(
+        _offer(),
+        criteria=example_criteria,
+        profile_text="p",
+        score=60,
+    )
 
 
 def test_groq_and_mem0_sdk_only_imported_under_infrastructure_ai() -> None:
@@ -273,6 +295,7 @@ def test_dot_env_is_gitignored() -> None:
 
 def test_env_example_declares_empty_groq_variables() -> None:
     text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    assert "explicación de encaje" in text or "explicacion de encaje" in text.lower()
     for key in ("GROQ_API_KEY", "GROQ_MODEL"):
         matching = [line for line in text.splitlines() if line.startswith(f"{key}=")]
         assert len(matching) == 1, f"Falta una única línea {key}= en .env.example"

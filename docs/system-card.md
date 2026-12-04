@@ -5,7 +5,7 @@ Fecha: 2026-12-04.
 
 ## Descripción del sistema
 
-job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). v1 ofrece plantillas de perfil/criterios, sesión de Chrome con Playwright, pausas humanas, freno de ejecución, recogida de ofertas (`OfferSource`) y puntuación (`score_offers`). El llamador pasa `seen_ids=score_store.seen_ids()` a `collect_offers` (ids vistos y descartados persistidos en SQLite); `score_offers` también usa `offer_memory.known_ids()`. Groq (`GroqFitModel`) es el proveedor de puntuación. SQLite guarda ids, puntuación y motivos en `data/offer-scores.sqlite`; Mem0 local guarda los mismos hechos (Qdrant embebido en `data/mem0-qdrant` e historial `data/mem0-history.db`). Del PC salen hacia Groq el perfil, los criterios y el texto de oferta usado para puntuar. No salen el almacén local ni datos de contacto. LangChain y LangGraph siguen previstos en `infrastructure/ai/`. Qdrant como buscador del producto no está implementado.
+job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). v1 ofrece plantillas de perfil/criterios, sesión de Chrome con Playwright, pausas humanas, freno de ejecución, recogida de ofertas (`OfferSource`) y puntuación determinista (`score_offer` / `score_offers`). El llamador pasa `seen_ids=score_store.seen_ids()` a `collect_offers` (ids vistos y descartados persistidos en SQLite); `score_offers` también usa `offer_memory.known_ids()`. Groq (`GroqFitExplainer`) es opcional y solo explica. SQLite guarda el estado operativo (ids, puntuación y motivos) en `data/offer-scores.sqlite`; Mem0 local guarda los mismos hechos con FastEmbed (Qdrant embebido en `data/mem0-qdrant` e historial `data/mem0-history.db`). Del PC salen hacia Groq, si hay explicación, el perfil, los criterios, el texto de oferta y la puntuación ya calculada. No salen el almacén local ni datos de contacto. FastEmbed corre en el PC. LangChain y LangGraph siguen previstos en `infrastructure/ai/`. Qdrant como buscador del producto no está implementado.
 
 Fuente: README.md; pyproject.toml; docs/ARCHITECTURE.md
 
@@ -19,7 +19,7 @@ Fuente: docs/CONSTITUTION.md; README.md
 
 ## Modelos y datos
 
-Dependencias actuales: Playwright, Jupyter, Pydantic, groq, mem0ai, fastembed. Sin pesos propios en el repo. El modelo de Groq lo fija la titular en `GROQ_MODEL`. Datos de entrenamiento: no hay dataset propio versionado.
+Dependencias actuales: Playwright, Jupyter, Pydantic, groq, mem0ai, fastembed. Sin pesos propios en el repo. El modelo de Groq lo fija la titular en `GROQ_MODEL` (solo explicación). Embeddings Mem0: FastEmbed `BAAI/bge-small-en-v1.5` en local. Datos de entrenamiento: no hay dataset propio versionado.
 
 Fuente: pyproject.toml; `.env.example`; `src/job_helper/infrastructure/ai/groq_fit_model.py`
 
@@ -31,7 +31,7 @@ Fuente: README.md; tests/test_import.py
 
 ## Limitaciones y riesgos
 
-Listado limitado a 0–5 ofertas; la recogida y la puntuación con Groq ya están en código. `fit_threshold` va de 0 a 100 y el cupo se comprueba antes de navegar y se consume solo tras el éxito; si el cupo se agota después de haber procesado ofertas, `collect_offers` lanza `OfferCollectionQuotaExceeded` con el progreso parcial. El adaptador de LinkedIn valida URLs de ficha (HTTPS, host y ruta `/jobs/view/{id}`) antes y después de navegar; el parser HTML (`offer_page_parse.py`) espera atributos `data-*` documentados en su cabecera y **no** está validado contra el DOM real de LinkedIn (solo fixtures ficticios). Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
+Listado limitado a 0–5 ofertas; la recogida y la puntuación por reglas locales ya están en código. Groq explica si hay clave. `fit_threshold` va de 0 a 100 y el cupo se comprueba antes de navegar y se consume solo tras el éxito; si el cupo se agota después de haber procesado ofertas, `collect_offers` lanza `OfferCollectionQuotaExceeded` con el progreso parcial. El adaptador de LinkedIn valida URLs de ficha (HTTPS, host y ruta `/jobs/view/{id}`) antes y después de navegar; el parser HTML (`offer_page_parse.py`) espera atributos `data-*` documentados en su cabecera y **no** está validado contra el DOM real de LinkedIn (solo fixtures ficticios). Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
 
 Fuente: docs/CONSTITUTION.md; docs/ai-act.md; docs/dpia.md; docs/security.md
 

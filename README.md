@@ -4,7 +4,7 @@ Copyright (C) 2026 Esther Patiño
 
 Licencia [GNU General Public License v3.0](LICENSE).
 
-Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La recogida de ofertas v1 lista tarjetas y abre fichas mediante el puerto `OfferSource`. `score_offers` puntúa esas ofertas con el perfil y los criterios; Groq genera la puntuación y la explicación. El notebook Jupyter llega en pasos posteriores.
+Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La recogida de ofertas v1 lista tarjetas y abre fichas mediante el puerto `OfferSource`. `score_offers` puntúa esas ofertas con reglas locales (`score_offer`); Groq, si está configurado, solo redacta la explicación. El notebook Jupyter llega en pasos posteriores.
 
 ## Requisitos
 
@@ -22,7 +22,7 @@ uv sync
 
 En el repositorio solo hay plantillas con datos ficticios:
 
-- `profile.md` — texto libre para el modelo.
+- `profile.md` — texto libre del perfil (reglas de puntuación y, si hay Groq, explicación).
 - `criteria.yaml` — criterios estructurados para el script (validación vía `load_criteria`). `fit_threshold` va de 0 a 100.
 
 Desde la raíz del proyecto, en PowerShell:
@@ -58,13 +58,13 @@ Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en
 
 ## Puntuación de ofertas
 
-`score_offers` (`job_helper.application.offer_scoring`) puntúa cada `JobOffer` recogido con `Criteria` y el texto de `profile.md` (`load_profile`). Groq (`GroqFitModel` en `infrastructure/ai/`) recibe ese perfil, la rúbrica y preferencias de `Criteria`, y los campos de `JobOffer` (incluye la descripción) y devuelve puntuación 0–100, explicación breve, fortalezas y requisitos no cubiertos. `JobOffer` no tiene campo de contacto. Las ofertas por debajo de `limits.fit_threshold` no salen; el resto se ordena de mayor a menor puntuación.
+`score_offer` (`job_helper.domain.offer_scoring`) calcula un entero 0–100: media ponderada de las seis dimensiones de `Criteria.rubric` (`stack_fit`, `seniority`, `modality_and_location`, `salary`, `company_trust`, `company_size`). Misma oferta, mismo perfil y mismos criterios producen la misma cifra. `score_offers` (`job_helper.application.offer_scoring`) aplica esa función a cada `JobOffer` pendiente, con `Criteria` y el texto de `profile.md` (`load_profile`). Groq (`GroqFitExplainer` en `infrastructure/ai/`) es opcional: recibe perfil, criterios, campos de `JobOffer` (incluye la descripción) y la puntuación ya calculada, y redacta explicación breve, fortalezas y requisitos no cubiertos. No calcula ni altera la cifra; si el JSON trae `score`, se descarta. Sin `GROQ_API_KEY`, sin modelo o si la llamada falla, la valoración sigue con textos vacíos. `JobOffer` no tiene campo de contacto. Las ofertas con puntuación estrictamente menor que `limits.fit_threshold` no salen; el resto se ordena de mayor a menor puntuación.
 
-`GROQ_API_KEY` y `GROQ_MODEL` viven en `.env` (gitignore). Copia `.env.example` y rellena esas variables; no las subas al repositorio. El adaptador real de Mem0 las usa al construirse.
+`GROQ_API_KEY` y `GROQ_MODEL` viven en `.env` (gitignore). Copia `.env.example` y rellena esas variables solo si quieres explicación; no las subas al repositorio.
 
-SQLite (`SqliteOfferScoreStore` en `infrastructure/storage/`) guarda en `data/offer-scores.sqlite` el `linkedin_id`, el estado visto o descartado, la última puntuación y los motivos. Mem0 (`Mem0OfferMemory` en `infrastructure/ai/`) guarda los mismos hechos en el PC, con Qdrant embebido en `data/mem0-qdrant` e historial `data/mem0-history.db`. No se persisten la descripción completa ni datos de contacto. Los ids ya vistos o descartados no vuelven a puntuar; el llamador los reutiliza en `collect_offers` con `seen_ids=score_store.seen_ids()`. Para borrar esas copias locales, elimina a mano esos tres caminos (o la carpeta `data/`, que git ya ignora).
+SQLite (`SqliteOfferScoreStore` en `infrastructure/storage/`) es el estado operativo: en `data/offer-scores.sqlite` guarda `linkedin_id`, visto o descartado, última puntuación y motivos. Mem0 (`Mem0OfferMemory` en `infrastructure/ai/`) es memoria semántica auxiliar de los mismos hechos, con FastEmbed local (`BAAI/bge-small-en-v1.5`, sin clave), Qdrant embebido en `data/mem0-qdrant` e historial `data/mem0-history.db`. Si hay clave Groq, Mem0 puede declarar un LLM Groq; `remember` usa `infer=False`. Un fallo al recordar no aborta la valoración. No se persisten la descripción completa ni datos de contacto. `score_offers` omite ids de `score_store.seen_ids()` unidos a `offer_memory.known_ids()`. El llamador reutiliza `seen_ids=score_store.seen_ids()` en `collect_offers`. Para borrar esas copias locales, elimina a mano esos tres caminos (o la carpeta `data/`, que git ya ignora).
 
-La suite por defecto no llama a Groq ni a la red: sustituye los puertos `FitModel` y `OfferMemory` y usa SQLite temporal o en memoria.
+La suite por defecto no llama a Groq ni a la red: sustituye los puertos `FitExplainer` y `OfferMemory` y usa SQLite temporal o en memoria.
 
 ## Tests y lint
 

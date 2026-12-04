@@ -1,4 +1,4 @@
-"""Adaptador Groq del puerto FitModel (única capa que importa el SDK groq)."""
+"""Adaptador Groq del puerto FitExplainer (única capa que importa el SDK groq)."""
 
 from __future__ import annotations
 
@@ -8,36 +8,31 @@ from typing import Any
 
 from groq import Groq
 
+from job_helper.application.fit_explainer import FitExplanation
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer
-from job_helper.domain.offer_fit import (
-    OfferFit,
-    OfferScoreStatus,
-    validate_fit_score,
-)
 
 _SYSTEM_PROMPT = """\
-Eres un evaluador de encaje entre ofertas de empleo y un perfil profesional.
+Eres un asistente que explica el encaje entre ofertas de empleo y un perfil \
+profesional.
+La puntuación 0-100 ya está calculada con reglas objetivas; no la recalcules \
+ni la contradigas.
 Devuelve solo JSON válido según el esquema solicitado.
 Reglas:
-- Puntuación entera de 0 a 100 según la rúbrica (los pesos suman 100).
 - No inventes salario anual, tamaño de empresa ni señales de confianza.
-- Si falta salario, tamaño o confianza en la oferta, no penalices ese aspecto.
-- La explicación debe ser breve (1-3 frases).
+- Si falta salario, tamaño o confianza en la oferta, no penalices ese \
+aspecto en el texto.
+- La explicación debe ser breve (1-3 frases) y coherente con la puntuación \
+recibida.
 - strengths y unmet_requirements: listas de frases cortas (pueden estar vacías).
 """
 
 _RESPONSE_SCHEMA: dict[str, Any] = {
-    "name": "offer_fit_score",
+    "name": "offer_fit_explanation",
     "strict": True,
     "schema": {
         "type": "object",
         "properties": {
-            "score": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 100,
-            },
             "explanation": {"type": "string"},
             "strengths": {
                 "type": "array",
@@ -49,7 +44,6 @@ _RESPONSE_SCHEMA: dict[str, Any] = {
             },
         },
         "required": [
-            "score",
             "explanation",
             "strengths",
             "unmet_requirements",
@@ -59,8 +53,8 @@ _RESPONSE_SCHEMA: dict[str, Any] = {
 }
 
 
-class GroqFitModel:
-    """Puntúa ofertas con la API de chat de Groq."""
+class GroqFitExplainer:
+    """Redacta explicaciones con la API de chat de Groq; no calcula la puntuación."""
 
     def __init__(
         self,
@@ -80,14 +74,16 @@ class GroqFitModel:
         self._model = resolved_model
         self._client = client if client is not None else Groq(api_key=resolved_key)
 
-    def score(
+    def explain(
         self,
         offer: JobOffer,
         *,
         criteria: Criteria,
         profile_text: str,
-    ) -> OfferFit:
+        score: int,
+    ) -> FitExplanation:
         payload = {
+            "domain_score": score,
             "rubric": criteria.rubric.model_dump(),
             "preferences": criteria.preferences.model_dump(mode="json"),
             "company_trust_signals": list(criteria.company_trust_signals),
@@ -113,15 +109,14 @@ class GroqFitModel:
         if not raw_content:
             msg = "El modelo no devolvió contenido."
             raise ValueError(msg)
-        return _parse_completion(raw_content, offer=offer)
+        return _parse_completion(raw_content)
 
 
 def _offer_for_prompt(offer: JobOffer) -> dict[str, Any]:
-    data = offer.model_dump(mode="json")
-    return data
+    return offer.model_dump(mode="json")
 
 
-def _parse_completion(raw_content: str, *, offer: JobOffer) -> OfferFit:
+def _parse_completion(raw_content: str) -> FitExplanation:
     try:
         data = json.loads(raw_content)
     except json.JSONDecodeError as exc:
@@ -130,20 +125,16 @@ def _parse_completion(raw_content: str, *, offer: JobOffer) -> OfferFit:
     if not isinstance(data, dict):
         msg = "La respuesta del modelo no es un objeto JSON."
         raise ValueError(msg)
+    data.pop("score", None)
     try:
-        score = int(data["score"])
         explanation = str(data["explanation"])
         strengths = tuple(str(item) for item in data["strengths"])
         unmet = tuple(str(item) for item in data["unmet_requirements"])
     except (KeyError, TypeError, ValueError) as exc:
         msg = "La respuesta del modelo no cumple el esquema esperado."
         raise ValueError(msg) from exc
-    validate_fit_score(score)
-    return OfferFit(
-        offer=offer,
-        score=score,
+    return FitExplanation(
         explanation=explanation,
         strengths=strengths,
         unmet_requirements=unmet,
-        status=OfferScoreStatus.SEEN,
     )

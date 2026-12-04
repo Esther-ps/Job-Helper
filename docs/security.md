@@ -11,10 +11,10 @@ Fecha: 2026-12-04.
 | Sesión de Chrome / Playwright | Navegador local | Acceso a LinkedIn |
 | Ofertas listadas y abiertas | Memoria del proceso | Tarjetas y fichas de LinkedIn; el contacto visible en ficha no se persiste |
 | Plantillas y código | Repositorio git | Integridad del producto |
-| Clave Groq (`GROQ_API_KEY`) y modelo (`GROQ_MODEL`) | `.env` local (gitignore) | Acceso a la API de puntuación |
+| Clave Groq (`GROQ_API_KEY`) y modelo (`GROQ_MODEL`) | `.env` local (gitignore) | Acceso a la API de explicación |
 | Puntuaciones SQLite | `data/offer-scores.sqlite` (gitignore) | Ids, puntuación y motivos; sin descripción ni contacto |
 | Mem0 local | `data/mem0-qdrant`, `data/mem0-history.db` (gitignore) | Mismos hechos que SQLite; Qdrant embebido en disco |
-| Groq (API de chat) | Servicio externo | Recibe perfil, criterios y texto de oferta para puntuar |
+| Groq (API de chat) | Servicio externo | Recibe perfil, criterios y texto de oferta para explicar; no puntúa |
 
 Fuente: README.md; .gitignore; pyproject.toml; `.env.example`
 
@@ -25,7 +25,7 @@ Fuente: README.md; .gitignore; pyproject.toml; `.env.example`
 | Titular (Esther) | Admin del PC | Usar la herramienta |
 | Terceros en red | Remoto | Acceso indebido si expone servicios |
 | Proveedores web (LinkedIn) | Sesión del navegador | Superficie de automatización |
-| Groq | API remota | Trata perfil y texto de oferta para puntuar |
+| Groq | API remota | Trata perfil y texto de oferta para explicar |
 
 Fuente: docs/CONSTITUTION.md; README.md
 
@@ -39,13 +39,13 @@ Fuente: docs/CONSTITUTION.md; README.md
 | T-04 | Commit accidental de datos reales | Perfil | `.gitignore` y revisión pre-commit |
 | T-05 | Robo de sesión de navegador | Chrome | Uso solo en máquina personal; sin compartir perfil de usuario |
 | T-06 | Persistencia involuntaria de contacto de la ficha | Ofertas | El contacto visible en la ficha solo vive en memoria del proceso; no se escribe en `runs.jsonl`, en ficheros versionados ni se envía a modelos |
-| T-07 | Envío de perfil y texto de oferta a Groq | Perfil y ofertas | Groq es el destino declarado; se envían perfil, criterios y campos de `JobOffer` para puntuar; SQLite y Mem0 locales sin descripción ni contacto; `GROQ_API_KEY` en `.env` ignorado |
+| T-07 | Envío de perfil y texto de oferta a Groq | Perfil y ofertas | Groq es el único destino externo y solo para explicación; se envían perfil, criterios, campos de `JobOffer` y la puntuación ya calculada; SQLite y Mem0 locales sin descripción ni contacto; FastEmbed sin API; `GROQ_API_KEY` en `.env` ignorado |
 
 Fuente: docs/ARCHITECTURE.md; docs/dpia.md; .gitignore; `.env.example`
 
 ## Riesgo residual
 
-Automatización de LinkedIn y puntuación con Groq ya en código. El almacén local no guarda descripción ni contacto. La titular acepta el riesgo de enviar perfil y texto de oferta a Groq en entorno personal.
+Automatización de LinkedIn y puntuación por reglas locales ya en código. Groq explica de forma opcional. El almacén SQLite no guarda descripción ni contacto. La titular acepta el riesgo de enviar perfil y texto de oferta a Groq en entorno personal.
 
 Fuente: `src/job_helper/infrastructure/ai/groq_fit_model.py`; `src/job_helper/infrastructure/storage/offer_score_sqlite.py`
 
