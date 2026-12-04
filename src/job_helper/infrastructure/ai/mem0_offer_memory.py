@@ -8,7 +8,9 @@ from typing import Any
 
 from mem0 import Memory
 
+from job_helper.application.offer_memory import OfferMemory
 from job_helper.domain.offer_fit import OfferFit
+from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
 
 _DEFAULT_USER_ID = "job-helper"
 _FASTEMBED_MODEL = "BAAI/bge-small-en-v1.5"
@@ -70,6 +72,25 @@ class Mem0OfferMemory:
                 if isinstance(linkedin_id, str) and linkedin_id:
                     ids.add(linkedin_id)
         return frozenset(ids)
+
+
+def open_offer_memory(
+    *,
+    data_dir: str | Path = "data",
+    user_id: str = _DEFAULT_USER_ID,
+    groq_api_key: str | None = None,
+    groq_model: str | None = None,
+) -> OfferMemory:
+    """Abre Mem0 local o una memoria nula si el SDK no puede arrancar (CB-06)."""
+    try:
+        return Mem0OfferMemory(
+            data_dir=data_dir,
+            user_id=user_id,
+            groq_api_key=groq_api_key,
+            groq_model=groq_model,
+        )
+    except Exception:
+        return NullOfferMemory()
 
 
 def _build_mem0_config(

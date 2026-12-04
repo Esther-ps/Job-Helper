@@ -6,10 +6,34 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from openai import OpenAIError
 
+from job_helper.application.offer_scoring import score_offers
+from job_helper.domain.criteria import (
+    CompanySizeRange,
+    Criteria,
+    Exclusions,
+    ExecutionLimits,
+    Preferences,
+    RubricWeights,
+    SalaryPreference,
+    ScoringRules,
+    SearchCriteria,
+)
+from job_helper.domain.job_offer import JobOffer, WorkModality
+from job_helper.domain.offer_scoring import score_offer
 from job_helper.infrastructure.ai.mem0_offer_memory import (
     Mem0OfferMemory,
     _build_mem0_config,
+    open_offer_memory,
+)
+from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
+from job_helper.infrastructure.storage.offer_score_sqlite import SqliteOfferScoreStore
+
+_MEM0_CREDENTIALS_ERROR = (
+    "Missing credentials. Please pass an `api_key`, `workload_identity`, "
+    "`admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` "
+    "environment variable."
 )
 
 
@@ -60,3 +84,115 @@ def test_injected_memory_skips_from_config(tmp_path: Path) -> None:
     memory = MagicMock()
     store = Mem0OfferMemory(data_dir=tmp_path, memory=memory)
     assert store._memory is memory
+
+
+def test_open_offer_memory_falls_back_on_real_mem0_constructor_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    with patch(
+        "job_helper.infrastructure.ai.mem0_offer_memory.Memory.from_config",
+        side_effect=OpenAIError(_MEM0_CREDENTIALS_ERROR),
+    ):
+        offer_memory = open_offer_memory(data_dir=tmp_path)
+
+    assert isinstance(offer_memory, NullOfferMemory)
+
+
+def test_scoring_persists_when_mem0_constructor_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    with patch(
+        "job_helper.infrastructure.ai.mem0_offer_memory.Memory.from_config",
+        side_effect=OpenAIError(_MEM0_CREDENTIALS_ERROR),
+    ):
+        offer_memory = open_offer_memory(data_dir=tmp_path)
+
+    db = tmp_path / "offer-scores.sqlite"
+    score_store = SqliteOfferScoreStore(db)
+    offer = JobOffer(
+        linkedin_id="mem0-down",
+        title="Backend Developer",
+        company="Acme",
+        location="Madrid",
+        modality=WorkModality.REMOTE,
+        description="Stack Python mid remoto.",
+        salary_annual_eur=None,
+        seniority="mid",
+        contract_type="indefinido",
+        sector="software",
+        url="https://example.test/job/mem0-down",
+    )
+    criteria = Criteria(
+        searches=(
+            SearchCriteria(
+                roles=("backend",),
+                locations=("Madrid",),
+                modalities=(WorkModality.REMOTE,),
+                posted_within="f_TPR=r86400",
+            ),
+        ),
+        limits=ExecutionLimits(
+            max_searches=3,
+            max_offers_opened=30,
+            max_profiles_visited=3,
+            fit_threshold=70,
+        ),
+        company_trust_signals=("verified_page",),
+        accepted_languages=("español", "inglés"),
+        preferences=Preferences(
+            locations=("Madrid",),
+            salary=SalaryPreference(minimum=36_000, desired=50_000),
+            primary_modality=WorkModality.REMOTE,
+            company_size=(CompanySizeRange(minimum=11, maximum=50),),
+        ),
+        exclusions=Exclusions(
+            title_words=(),
+            description_words=(),
+            technologies=(),
+            required_languages=(),
+            seniority=(),
+            companies=(),
+            sectors=(),
+            contract_types=(),
+            locations=(),
+        ),
+        rubric=RubricWeights(
+            stack_fit=30,
+            seniority=15,
+            modality_and_location=15,
+            salary=15,
+            company_trust=15,
+            company_size=10,
+        ),
+        rules=ScoringRules(missing_salary_does_not_penalize=True),
+    )
+    profile_text = "Python mid remoto"
+
+    result = score_offers(
+        offers=(offer,),
+        criteria=criteria,
+        profile_text=profile_text,
+        score_store=score_store,
+        offer_memory=offer_memory,
+        fit_explainer=None,
+    )
+
+    assert len(result) == 1
+    assert result[0].score == score_offer(
+        offer, criteria=criteria, profile_text=profile_text
+    )
+    record = score_store.get("mem0-down")
+    assert record is not None
+    assert record.score == result[0].score
+    assert "mem0-down" in score_store.seen_ids()

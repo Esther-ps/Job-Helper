@@ -57,7 +57,11 @@ def score_offers(
     fit_explainer: FitExplainer | None = None,
 ) -> tuple[OfferFit, ...]:
     """Puntúa con reglas de dominio, persiste y devuelve las que pasan el umbral."""
-    known = score_store.seen_ids() | offer_memory.known_ids()
+    known = score_store.seen_ids()
+    try:
+        known = known | offer_memory.known_ids()
+    except Exception:
+        pass
     pending = tuple(offer for offer in offers if offer.linkedin_id not in known)
 
     if not pending:
