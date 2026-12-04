@@ -77,8 +77,8 @@ def _criteria() -> Criteria:
     )
 
 
-def test_fixture_dir_name_normalizes_roles_and_locations() -> None:
-    assert fixture_dir_name(_search()) == "backend-madrid"
+def test_fixture_dir_name_includes_all_search_fields() -> None:
+    assert fixture_dir_name(_search()) == "backend__madrid__remote__f_tpr-r86400"
 
 
 def test_list_cards_reads_json_fixture() -> None:
@@ -187,6 +187,57 @@ def test_open_card_with_different_id_raises(tmp_path: Path) -> None:
     _write_detail(search_dir, "otro", "Detalle de la oferta.")
     source = FileOfferSource(tmp_path)
     card = source.list_cards(_search())[0]
+    with pytest.raises(BrowserSessionError):
+        source.open_card(card, criteria=_criteria())
+
+
+def test_distinct_searches_use_separate_fixture_directories(tmp_path: Path) -> None:
+    remote_dir = tmp_path / "backend__madrid__remote__f_tpr-r86400"
+    hybrid_dir = tmp_path / "backend__madrid__hybrid__f_tpr-r86400"
+    for path, offer_id in ((remote_dir, "remote-1"), (hybrid_dir, "hybrid-1")):
+        path.mkdir(parents=True)
+        card = {
+            "linkedin_id": offer_id,
+            "title": "Backend",
+            "company": "Acme",
+            "location": "Madrid",
+            "modality": "remote",
+            "description": "",
+            "salary_annual_eur": None,
+            "seniority": "",
+            "contract_type": "",
+            "sector": "",
+            "url": f"https://example.test/job/{offer_id}",
+        }
+        (path / "list.json").write_text(
+            json.dumps({"cards": [card]}),
+            encoding="utf-8",
+        )
+
+    source = FileOfferSource(tmp_path)
+    remote_search = SearchCriteria(
+        roles=("backend",),
+        locations=("Madrid",),
+        modalities=(WorkModality.REMOTE,),
+        posted_within="f_TPR=r86400",
+    )
+    hybrid_search = SearchCriteria(
+        roles=("backend",),
+        locations=("Madrid",),
+        modalities=(WorkModality.HYBRID,),
+        posted_within="f_TPR=r86400",
+    )
+    remote_cards = source.list_cards(remote_search)
+    hybrid_cards = source.list_cards(hybrid_search)
+    assert [c.linkedin_id for c in remote_cards] == ["remote-1"]
+    assert [c.linkedin_id for c in hybrid_cards] == ["hybrid-1"]
+
+
+def test_open_card_rejects_unsafe_linkedin_id_path_segments(tmp_path: Path) -> None:
+    search_dir = _write_listing(tmp_path, "1")
+    _write_detail(search_dir, "1", "Detalle válido.")
+    source = FileOfferSource(tmp_path)
+    card = source.list_cards(_search())[0].model_copy(update={"linkedin_id": "../list"})
     with pytest.raises(BrowserSessionError):
         source.open_card(card, criteria=_criteria())
 

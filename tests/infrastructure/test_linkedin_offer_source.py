@@ -179,6 +179,39 @@ def test_list_cards_parses_search_fixture() -> None:
     assert "www.linkedin.com" in page.goto_calls[0]
 
 
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "http://www.linkedin.com/jobs/view/4321",
+        "https://evil.example/jobs/view/4321",
+        "https://www.linkedin.com/in/me",
+    ],
+)
+def test_open_card_rejects_unauthorized_card_url(bad_url: str) -> None:
+    page = PlaywrightPageDouble()
+    source = _source(page)
+    cards = source.list_cards(_search())
+    card = cards[0].model_copy(update={"url": bad_url})
+    with pytest.raises(BrowserSessionError):
+        source.open_card(card, criteria=_criteria())
+    assert len(page.goto_calls) == 1
+
+
+def test_open_card_rejects_redirect_to_other_job_id() -> None:
+    page = PlaywrightPageDouble()
+    original_goto = page.goto
+
+    def goto_with_redirect(url: str, **kwargs: object) -> None:
+        original_goto(url, **kwargs)
+        page.url = "https://www.linkedin.com/jobs/view/9999"
+
+    page.goto = goto_with_redirect  # type: ignore[method-assign]
+    source = _source(page)
+    cards = source.list_cards(_search())
+    with pytest.raises(BrowserSessionError):
+        source.open_card(cards[0], criteria=_criteria())
+
+
 def test_open_card_parses_detail_fixture() -> None:
     page = PlaywrightPageDouble()
     source = _source(page)

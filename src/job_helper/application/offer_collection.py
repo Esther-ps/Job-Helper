@@ -14,6 +14,51 @@ from job_helper.domain.exclusions import find_exclusion
 from job_helper.domain.human_pacer import between_steps_delay
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.volume_budget import VolumeBudget
+from job_helper.shared.errors import DomainError
+
+
+class OfferCollectionQuotaExceeded(DomainError):
+    """Cupo de volumen agotado tras haber acumulado progreso en la misma ejecución."""
+
+    def __init__(
+        self,
+        *,
+        exhausted: DomainError,
+        partial_offers: tuple[JobOffer, ...],
+        partial_budget: VolumeBudget,
+    ) -> None:
+        super().__init__(
+            kind=exhausted.kind,
+            code=exhausted.code,
+            message=exhausted.message,
+            entity=exhausted.entity,
+            field=exhausted.field,
+            cause=exhausted.__cause__,
+        )
+        self.partial_offers = partial_offers
+        self.partial_budget = partial_budget
+
+
+def _raise_quota_with_progress(
+    exc: DomainError,
+    *,
+    collected: list[JobOffer],
+    budget: VolumeBudget,
+) -> None:
+    raise OfferCollectionQuotaExceeded(
+        exhausted=exc,
+        partial_offers=tuple(collected),
+        partial_budget=budget,
+    ) from exc
+
+
+def _has_run_progress(
+    *,
+    collected: list[JobOffer],
+    budget: VolumeBudget,
+    initial_budget: VolumeBudget,
+) -> bool:
+    return bool(collected) or budget.offers_opened > initial_budget.offers_opened
 
 
 def collect_offers(
@@ -31,9 +76,20 @@ def collect_offers(
 
     collected: list[JobOffer] = []
     known_ids = set(seen_ids)
+    initial_budget = budget
 
     for search in criteria.searches:
-        budget.ensure_search_available()
+        try:
+            budget.ensure_search_available()
+        except DomainError as exc:
+            if _has_run_progress(
+                collected=collected,
+                budget=budget,
+                initial_budget=initial_budget,
+            ):
+                _raise_quota_with_progress(exc, collected=collected, budget=budget)
+            raise
+
         cards = source.list_cards(search)
         budget = budget.consume_search()
 
@@ -45,7 +101,17 @@ def collect_offers(
                 known_ids.add(card.linkedin_id)
                 continue
 
-            budget.ensure_offer_available()
+            try:
+                budget.ensure_offer_available()
+            except DomainError as exc:
+                if _has_run_progress(
+                    collected=collected,
+                    budget=budget,
+                    initial_budget=initial_budget,
+                ):
+                    _raise_quota_with_progress(exc, collected=collected, budget=budget)
+                raise
+
             sleep(between_steps())
             enriched = source.open_card(card, criteria=criteria)
             if enriched.linkedin_id != card.linkedin_id:

@@ -15,6 +15,9 @@ from job_helper.domain.human_pacer import (
 )
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.search_url import build_linkedin_search_url
+from job_helper.infrastructure.browser.linkedin_job_url import (
+    assert_job_view_url_matches_card,
+)
 from job_helper.infrastructure.browser.offer_page_parse import (
     parse_job_detail,
     parse_search_cards,
@@ -60,7 +63,12 @@ class LinkedInOfferSource:
     def open_card(self, card: JobOffer, *, criteria: Criteria) -> JobOffer:
         del criteria
         self._sleep(self._between_steps())
+        assert_job_view_url_matches_card(url=card.url, linkedin_id=card.linkedin_id)
         self._driver.visit(card.url, brake=self._brake, pause=self._between_steps)
+        assert_job_view_url_matches_card(
+            url=self._driver.current_url(),
+            linkedin_id=card.linkedin_id,
+        )
         html = self._driver.html()
         detail = parse_job_detail(html, fallback=card)
         self._sleep(self._reading(detail.description))

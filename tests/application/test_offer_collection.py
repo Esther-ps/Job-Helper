@@ -5,7 +5,10 @@ from __future__ import annotations
 import pytest
 
 from job_helper.application.browser_session import BrowserSessionError
-from job_helper.application.offer_collection import collect_offers
+from job_helper.application.offer_collection import (
+    OfferCollectionQuotaExceeded,
+    collect_offers,
+)
 from job_helper.application.run_brake import RiskDetectedError, RunBlockedError
 from job_helper.domain.criteria import (
     CompanySizeRange,
@@ -215,6 +218,25 @@ def test_detail_exclusion_drops_offer() -> None:
     assert budget.offers_opened == 1
 
 
+def test_unknown_modality_card_kept_when_detail_confirms_remote() -> None:
+    criteria = _criteria()
+    card = _card("1").model_copy(
+        update={"modality": WorkModality.UNKNOWN, "location": "Valencia"},
+    )
+    enriched = card.model_copy(
+        update={
+            "modality": WorkModality.REMOTE,
+            "description": "100% remoto",
+            "location": "Valencia",
+        },
+    )
+    source = FakeOfferSource([(card,)], enrich={"1": enriched})
+    offers, budget = _run_collect(source=source, criteria=criteria)
+    assert [o.linkedin_id for o in offers] == ["1"]
+    assert offers[0].modality is WorkModality.REMOTE
+    assert budget.offers_opened == 1
+
+
 def test_deduplicate_same_id() -> None:
     source = FakeOfferSource([(_card("dup"), _card("dup"), _card("other"))])
     offers, budget = _run_collect(source=source)
@@ -383,6 +405,80 @@ def test_exhausted_offer_quota_prevents_opening() -> None:
         )
     assert exc_info.value.code == "volume_budget.offers_opened.exceeded"
     assert len(source.list_calls) == 1
+    assert source.open_calls == []
+
+
+def test_search_quota_exhausted_after_progress_preserves_offers_and_budget() -> None:
+    criteria = _criteria(
+        SearchCriteria(
+            roles=("backend",),
+            locations=("Madrid",),
+            modalities=(WorkModality.REMOTE,),
+            posted_within="f_TPR=r86400",
+        ),
+        SearchCriteria(
+            roles=("data",),
+            locations=("Barcelona",),
+            modalities=(WorkModality.REMOTE,),
+            posted_within="f_TPR=r86400",
+        ),
+    )
+    limits = criteria.limits.model_copy(update={"max_searches": 1})
+    source = FakeOfferSource([(_card("first", description=""),)])
+    with pytest.raises(OfferCollectionQuotaExceeded) as exc_info:
+        collect_offers(
+            criteria=criteria,
+            budget=VolumeBudget(limits=limits),
+            seen_ids=frozenset(),
+            source=source,
+            brake=object(),  # type: ignore[arg-type]
+            between_steps=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+    err = exc_info.value
+    assert [o.linkedin_id for o in err.partial_offers] == ["first"]
+    assert err.partial_budget.searches_used == 1
+    assert err.code == "volume_budget.searches.exceeded"
+    assert len(source.list_calls) == 1
+
+
+def test_offer_quota_exhausted_after_progress_preserves_offers_and_budget() -> None:
+    criteria = _criteria()
+    limits = criteria.limits.model_copy(update={"max_offers_opened": 1})
+    source = FakeOfferSource([(_card("one"), _card("two"))])
+    with pytest.raises(OfferCollectionQuotaExceeded) as exc_info:
+        collect_offers(
+            criteria=criteria,
+            budget=VolumeBudget(limits=limits),
+            seen_ids=frozenset(),
+            source=source,
+            brake=object(),  # type: ignore[arg-type]
+            between_steps=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+    err = exc_info.value
+    assert [o.linkedin_id for o in err.partial_offers] == ["one"]
+    assert err.partial_budget.offers_opened == 1
+    assert err.code == "volume_budget.offers_opened.exceeded"
+    assert len(source.open_calls) == 1
+
+
+def test_offer_quota_exhausted_without_progress_still_raises_domain_error() -> None:
+    criteria = _criteria()
+    limits = criteria.limits.model_copy(update={"max_offers_opened": 0})
+    source = FakeOfferSource([(_card("1"),)])
+    with pytest.raises(DomainError) as exc_info:
+        collect_offers(
+            criteria=criteria,
+            budget=VolumeBudget(limits=limits),
+            seen_ids=frozenset(),
+            source=source,
+            brake=object(),  # type: ignore[arg-type]
+            between_steps=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+    assert exc_info.type is DomainError
+    assert exc_info.value.code == "volume_budget.offers_opened.exceeded"
     assert source.open_calls == []
 
 

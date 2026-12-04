@@ -33,7 +33,7 @@ Fuente: README.md; tests/test_import.py
 
 ## Limitaciones y riesgos
 
-Listado limitado a 0–5 ofertas; la recogida de ofertas ya está en código y la IA aún no está integrada. `fit_threshold` va de 0 a 100 y el cupo se comprueba antes de navegar y se consume solo tras el éxito. El adaptador de LinkedIn depende del DOM de LinkedIn; las pruebas usan HTML y JSON ficticios. Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
+Listado limitado a 0–5 ofertas; la recogida de ofertas ya está en código y la IA aún no está integrada. `fit_threshold` va de 0 a 100 y el cupo se comprueba antes de navegar y se consume solo tras el éxito; si el cupo se agota después de haber procesado ofertas, `collect_offers` lanza `OfferCollectionQuotaExceeded` con el progreso parcial. El adaptador de LinkedIn valida URLs de ficha (HTTPS, host y ruta `/jobs/view/{id}`) antes y después de navegar; el parser HTML (`offer_page_parse.py`) espera atributos `data-*` documentados en su cabecera y **no** está validado contra el DOM real de LinkedIn (solo fixtures ficticios). Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
 
 Fuente: docs/CONSTITUTION.md; docs/ai-act.md; docs/dpia.md; docs/security.md
 

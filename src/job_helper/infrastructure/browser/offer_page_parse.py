@@ -1,4 +1,24 @@
-"""Extracción de JobOffer desde HTML ficticio (atributos data-* estables)."""
+"""Extracción de ``JobOffer`` desde HTML con atributos ``data-*`` (fixtures y pruebas).
+
+Limitaciones actuales
+---------------------
+
+Estructura esperada (fixtures en ``tests/fixtures/linkedin/``):
+
+- **Listado:** elementos con atributo ``data-linkedin-id`` y, en tarjetas parciales,
+  ``data-title``, ``data-company``, ``data-location``, ``data-url``, ``data-modality``
+  (valores ``remote`` | ``hybrid`` | ``onsite`` | ``unknown``). Vacío reconocible con
+  clase CSS ``no-results`` o texto ``no hay resultados`` / ``no results found``.
+- **Ficha:** el mismo esquema ``data-*`` más ``data-description`` obligatoria en ficha
+  completa; ``data-salary-annual-eur`` opcional (solo dígitos).
+
+El parser selecciona la ficha cuyo ``data-linkedin-id`` coincide con el id pedido;
+bloques posteriores con otro id (p. ej. recomendaciones) no sustituyen el detalle.
+
+**No validado con LinkedIn real:** no hay muestra autorizada del DOM en producción ni
+pruebas contra ``linkedin.com``. Compatibilidad con el HTML vivo de LinkedIn no está
+demostrada; los fixtures son HTML ficticio con convención ``data-*`` estable para tests.
+"""
 
 from __future__ import annotations
 
@@ -90,14 +110,15 @@ class _SearchResultsParser(HTMLParser):
 
 
 class _JobDetailParser(HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, linkedin_id: str) -> None:
         super().__init__()
+        self._linkedin_id = linkedin_id
         self.detail: JobOffer | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         del tag
         att = _attrs_dict(attrs)
-        if "data-linkedin-id" not in att:
+        if att.get("data-linkedin-id") != self._linkedin_id:
             return
         self.detail = _job_offer_from_data(att, partial=False)
 
@@ -109,7 +130,7 @@ def parse_search_cards(html: str) -> ParsedSearchCards:
 
 
 def parse_job_detail(html: str, *, fallback: JobOffer) -> JobOffer:
-    parser = _JobDetailParser()
+    parser = _JobDetailParser(fallback.linkedin_id)
     parser.feed(html)
     detail = parser.detail
     if detail is None:

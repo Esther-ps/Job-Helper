@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from job_helper.application.browser_session import BrowserSessionError
@@ -12,13 +13,32 @@ from job_helper.domain.job_offer import JobOffer
 
 _DETAILS_DIR = "details"
 _LIST_JSON = "list.json"
+_SAFE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
+_UNSAFE_PATH_SEGMENT = re.compile(r"[^a-z0-9._-]+")
+
+
+def _slug(value: str) -> str:
+    lowered = value.strip().lower().replace(" ", "-")
+    return _UNSAFE_PATH_SEGMENT.sub("-", lowered).strip("-") or "any"
+
+
+def _posted_within_slug(posted_within: str) -> str:
+    return _slug(posted_within.replace("=", "-"))
 
 
 def fixture_dir_name(search: SearchCriteria) -> str:
-    role = search.roles[0].lower().replace(" ", "-") if search.roles else "any"
-    location = (
-        search.locations[0].lower().replace(" ", "-") if search.locations else "any"
-    )
+    """Nombre de directorio que refleja todos los campos relevantes de la búsqueda."""
+    roles = "-".join(_slug(role) for role in search.roles) or "any"
+    locations = "-".join(_slug(location) for location in search.locations) or "any"
+    modalities = "-".join(modality.value for modality in search.modalities) or "any"
+    posted = _posted_within_slug(search.posted_within)
+    return f"{roles}__{locations}__{modalities}__{posted}"
+
+
+def legacy_fixture_dir_name(search: SearchCriteria) -> str:
+    """Convención corta heredada de los fixtures iniciales (primer rol y ubicación)."""
+    role = _slug(search.roles[0]) if search.roles else "any"
+    location = _slug(search.locations[0]) if search.locations else "any"
     return f"{role}-{location}"
 
 
@@ -50,15 +70,44 @@ class FileOfferSource:
     """Importación manual sin red: un directorio por combinación roles/ubicación."""
 
     def __init__(self, root: Path) -> None:
-        self._root = root
+        self._root = root.resolve()
         self._last_search_dir: Path | None = None
 
-    def _search_dir(self, search: SearchCriteria) -> Path:
-        return self._root / fixture_dir_name(search)
+    def _candidate_dir_names(self, search: SearchCriteria) -> tuple[str, ...]:
+        names: list[str] = []
+        for name in (fixture_dir_name(search), legacy_fixture_dir_name(search)):
+            if name not in names:
+                names.append(name)
+        return tuple(names)
+
+    def _resolve_search_dir(self, search: SearchCriteria) -> Path:
+        for name in self._candidate_dir_names(search):
+            candidate = self._root / name
+            self._ensure_path_under_root(candidate)
+            if candidate.is_dir():
+                return candidate
+        preferred = self._root / fixture_dir_name(search)
+        self._ensure_path_under_root(preferred)
+        return preferred
+
+    def _ensure_path_under_root(self, path: Path) -> Path:
+        resolved = path.resolve()
+        if not resolved.is_relative_to(self._root):
+            raise BrowserSessionError(
+                message="La ruta del fixture queda fuera del directorio configurado.",
+            )
+        return resolved
+
+    def _safe_linkedin_id(self, linkedin_id: str) -> str:
+        if not _SAFE_ID.fullmatch(linkedin_id):
+            raise BrowserSessionError(
+                message="El id de oferta del fixture tiene caracteres no permitidos.",
+            )
+        return linkedin_id
 
     def list_cards(self, search: SearchCriteria) -> tuple[JobOffer, ...]:
-        self._last_search_dir = self._search_dir(search)
-        list_path = self._last_search_dir / _LIST_JSON
+        self._last_search_dir = self._resolve_search_dir(search)
+        list_path = self._ensure_path_under_root(self._last_search_dir / _LIST_JSON)
         if not list_path.is_file():
             raise BrowserSessionError(
                 message=f"No hay fixture de listado para la búsqueda ({list_path}).",
@@ -77,7 +126,10 @@ class FileOfferSource:
             raise BrowserSessionError(
                 message="Primero hay que listar tarjetas para la búsqueda.",
             )
-        detail_path = self._last_search_dir / _DETAILS_DIR / f"{card.linkedin_id}.json"
+        safe_id = self._safe_linkedin_id(card.linkedin_id)
+        detail_path = self._ensure_path_under_root(
+            self._last_search_dir / _DETAILS_DIR / f"{safe_id}.json",
+        )
         if not detail_path.is_file():
             raise BrowserSessionError(
                 message=f"No hay fixture de ficha para la oferta {card.linkedin_id}.",

@@ -75,6 +75,10 @@ class PageDriver:
             title = ""
         brake.observe(url=current_url, title=title)
 
+    def current_url(self) -> str:
+        page = self._ensure_page()
+        return str(getattr(page, "url", ""))
+
     def html(self) -> str:
         page = self._ensure_page()
         content = getattr(page, "content", None)
