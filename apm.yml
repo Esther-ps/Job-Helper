@@ -7,10 +7,10 @@ author: Esther Patiño
 # > auto-detect from filesystem.
 # Accepted values: agent-skills, antigravity, claude, codex, copilot, cursor, gemini, grok-bot, grok-build, hermes, kiro, opencode, windsurf
 targets:
-  - cursor
+  - opencode
 dependencies:
   apm:
-    - venturars/delivery-workflow#3.1.0
+    - venturars/delivery-workflow#3.3.0
   mcp: []
 includes: auto
 scripts: {}
