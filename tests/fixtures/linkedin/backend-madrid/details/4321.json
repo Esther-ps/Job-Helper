@@ -1,0 +1,13 @@
+{
+  "linkedin_id": "4321",
+  "title": "Backend Developer",
+  "company": "Acme Corp",
+  "location": "Madrid",
+  "modality": "remote",
+  "description": "APIs en Python y servicios cloud.",
+  "salary_annual_eur": 52000,
+  "seniority": "mid",
+  "contract_type": "indefinido",
+  "sector": "software",
+  "url": "https://www.linkedin.com/jobs/view/4321"
+}

@@ -137,7 +137,7 @@ def find_exclusion(offer: JobOffer, criteria: Criteria) -> OfferExclusion | None
 
     preferences = criteria.preferences
     if (
-        offer.modality is not WorkModality.REMOTE
+        offer.modality not in (WorkModality.REMOTE, WorkModality.UNKNOWN)
         and preferences.locations
         and not any(
             contains_whole_phrase(offer.location, location)

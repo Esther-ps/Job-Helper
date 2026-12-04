@@ -5,7 +5,7 @@ Fecha: 2026-12-03.
 
 ## Descripción del sistema
 
-job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). v1 ofrece plantillas de perfil/criterios y prepara Playwright y Jupyter; Ollama y LangChain irán a `infrastructure/ai/` según `docs/ARCHITECTURE.md`.
+job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). v1 ofrece plantillas de perfil/criterios, sesión de Chrome con Playwright, pausas humanas, freno de ejecución y recogida de ofertas: listar tarjetas y abrir fichas mediante el puerto `OfferSource`. El proveedor de IA está pendiente de decisión; LangChain y LangGraph quedan en `infrastructure/ai/` según `docs/ARCHITECTURE.md`. Mem0, Qdrant y SQLite están previstos, no implementados.
 
 Fuente: README.md; pyproject.toml; docs/ARCHITECTURE.md
 
@@ -19,11 +19,11 @@ Fuente: docs/CONSTITUTION.md; entrevista (2026-12-03)
 
 ## Modelos y datos
 
-Dependencias actuales: Playwright, Jupyter, Pydantic. Sin pesos propios en el repo; modelos de terceros previstos vía Ollama local. Datos de entrenamiento: no hay dataset propio versionado.
+Dependencias actuales: Playwright, Jupyter, Pydantic. Sin pesos propios en el repo; el proveedor de modelos está pendiente de decisión. Datos de entrenamiento: no hay dataset propio versionado.
 
 Fuente: pyproject.toml; setup-compliance detect (2026-12-03)
 
-> **Hueco:** Versiones y nombres de modelos Ollama cuando se integren.
+> **Hueco:** Proveedor de IA, modelo y despliegue pendientes de decisión; no hay nombres de modelos fijados.
 
 ## Evaluación
 
@@ -33,7 +33,7 @@ Fuente: README.md; tests/test_import.py
 
 ## Limitaciones y riesgos
 
-Listado limitado a 0–5 ofertas; scraping y IA aún no implementados en código. Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
+Listado limitado a 0–5 ofertas; la recogida de ofertas ya está en código y la IA aún no está integrada. `fit_threshold` va de 0 a 100 y el cupo se comprueba antes de navegar y se consume solo tras el éxito; si el cupo se agota después de haber procesado ofertas, `collect_offers` lanza `OfferCollectionQuotaExceeded` con el progreso parcial. El adaptador de LinkedIn valida URLs de ficha (HTTPS, host y ruta `/jobs/view/{id}`) antes y después de navegar; el parser HTML (`offer_page_parse.py`) espera atributos `data-*` documentados en su cabecera y **no** está validado contra el DOM real de LinkedIn (solo fixtures ficticios). Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
 
 Fuente: docs/CONSTITUTION.md; docs/ai-act.md; docs/dpia.md; docs/security.md
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 
 _LONG_STEP_PROBABILITY = 0.12
+_MAX_READING_DELAY = 30.0
 
 
 def startup_delay() -> float:
@@ -19,4 +20,4 @@ def between_steps_delay() -> float:
 
 def reading_delay(text: str) -> float:
     jitter = random.uniform(-0.3, 0.8)
-    return max(0.5, 1.0 + 0.04 * len(text) + jitter)
+    return min(_MAX_READING_DELAY, max(0.5, 1.0 + 0.04 * len(text) + jitter))

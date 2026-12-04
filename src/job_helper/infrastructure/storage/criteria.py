@@ -8,7 +8,7 @@ import yaml
 from pydantic import ValidationError
 
 from job_helper.domain.criteria import Criteria, criteria_from_mapping
-from job_helper.shared.errors import DomainError, domain_error
+from job_helper.shared.errors import CriteriaLoadError, DomainError, domain_error
 
 
 def load_criteria(path: Path | str) -> Criteria:
@@ -31,7 +31,9 @@ def load_criteria(path: Path | str) -> Criteria:
 
     try:
         return criteria_from_mapping(data)
-    except DomainError:
-        raise
-    except ValidationError as exc:
+    except DomainError as exc:
+        if isinstance(exc, CriteriaLoadError):
+            raise
+        raise domain_error("criteria.load", "invalid", cause=exc) from exc
+    except (ValidationError, KeyError, TypeError, ValueError) as exc:
         raise domain_error("criteria.load", "invalid", cause=exc) from exc

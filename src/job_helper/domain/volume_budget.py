@@ -13,14 +13,22 @@ class VolumeBudget(DomainModel):
     offers_opened: int = 0
     profiles_visited: int = 0
 
-    def consume_search(self) -> VolumeBudget:
+    def ensure_search_available(self) -> None:
+        """Comprueba cupo de búsquedas sin consumirlo (antes de navegar)."""
         if self.searches_used >= self.limits.max_searches:
             raise domain_error("volume_budget.searches", "exceeded")
+
+    def ensure_offer_available(self) -> None:
+        """Comprueba cupo de aperturas sin consumirlo (antes de navegar)."""
+        if self.offers_opened >= self.limits.max_offers_opened:
+            raise domain_error("volume_budget.offers_opened", "exceeded")
+
+    def consume_search(self) -> VolumeBudget:
+        self.ensure_search_available()
         return self.model_copy(update={"searches_used": self.searches_used + 1})
 
     def consume_offer_opened(self) -> VolumeBudget:
-        if self.offers_opened >= self.limits.max_offers_opened:
-            raise domain_error("volume_budget.offers_opened", "exceeded")
+        self.ensure_offer_available()
         return self.model_copy(update={"offers_opened": self.offers_opened + 1})
 
     def consume_profile_visited(self) -> VolumeBudget:
