@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
 from tests.uniform_dimension_scores import uniform_dimension_scores
 
 from job_helper.application.fit_explainer import FitExplanation
 from job_helper.application.offer_score_store import OfferScoreRecord
-from job_helper.application.offer_scoring import score_offers
+from job_helper.application.offer_scoring import OfferScoreStoreError, score_offers
 from job_helper.domain.criteria import (
     CompanySizeRange,
     Criteria,
@@ -141,14 +142,23 @@ class FakeFitExplainer:
 
 
 class FakeOfferScoreStore:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        fail_put_on: str | None = None,
+        fail_seen_ids: bool = False,
+    ) -> None:
         self._records: dict[str, OfferScoreRecord] = {}
         self.put_calls: list[str] = []
+        self._fail_put_on = fail_put_on
+        self._fail_seen_ids = fail_seen_ids
 
     def get(self, linkedin_id: str) -> OfferScoreRecord | None:
         return self._records.get(linkedin_id)
 
     def put(self, fit) -> None:
+        if self._fail_put_on == fit.offer.linkedin_id:
+            raise RuntimeError("fallo al persistir")
         self.put_calls.append(fit.offer.linkedin_id)
         self._records[fit.offer.linkedin_id] = OfferScoreRecord(
             linkedin_id=fit.offer.linkedin_id,
@@ -161,6 +171,8 @@ class FakeOfferScoreStore:
         )
 
     def seen_ids(self) -> frozenset[str]:
+        if self._fail_seen_ids:
+            raise RuntimeError("fallo al leer ids")
         return frozenset(self._records.keys())
 
 
@@ -369,6 +381,38 @@ def test_empty_offers_does_not_call_explainer() -> None:
 
     assert result == ()
     assert explainer.calls == []
+
+
+def test_partial_results_when_later_put_fails() -> None:
+    offers = (
+        _card("first", description="Stack Python."),
+        _card("second", description="Stack Python."),
+    )
+    store = FakeOfferScoreStore(fail_put_on="second")
+    memory = FakeOfferMemory()
+
+    result = _run(
+        offers=offers,
+        fit_explainer=None,
+        score_store=store,
+        offer_memory=memory,
+    )
+
+    assert len(result) == 1
+    assert result[0].offer.linkedin_id == "first"
+    assert store.put_calls == ["first"]
+
+
+def test_seen_ids_failure_raises_offer_score_store_error() -> None:
+    store = FakeOfferScoreStore(fail_seen_ids=True)
+    memory = FakeOfferMemory()
+
+    with pytest.raises(OfferScoreStoreError):
+        _run(
+            offers=(_card("x"),),
+            score_store=store,
+            offer_memory=memory,
+        )
 
 
 def test_duplicate_id_in_same_run_is_scored_once() -> None:

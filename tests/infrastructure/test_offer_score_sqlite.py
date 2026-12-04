@@ -195,6 +195,17 @@ def test_store_does_not_write_description(tmp_path: Path) -> None:
     assert _CONTACT_SNIPPET not in blob
 
 
+def test_sqlite_memory_store_keeps_connection_until_released() -> None:
+    store = SqliteOfferScoreStore(":memory:")
+    offer = _offer("memory-live")
+    store.put(_fit(offer))
+
+    assert store.seen_ids() == frozenset({"memory-live"})
+    record = store.get("memory-live")
+    assert record is not None
+    assert record.score == 80
+
+
 def test_sqlite_write_failure_raises_technical_store_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

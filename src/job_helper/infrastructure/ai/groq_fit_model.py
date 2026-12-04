@@ -11,6 +11,7 @@ from groq import Groq
 from job_helper.application.fit_explainer import FitExplanation
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer
+from job_helper.domain.sensitive_text import redact_contact_text, redact_offer_mapping
 
 _SYSTEM_PROMPT = """\
 Eres un asistente que explica el encaje entre ofertas de empleo y un perfil \
@@ -89,8 +90,8 @@ class GroqFitExplainer:
             "company_trust_signals": list(criteria.company_trust_signals),
             "rules": criteria.rules.model_dump(),
             "accepted_languages": list(criteria.accepted_languages),
-            "profile_text": profile_text,
-            "offer": _offer_for_prompt(offer),
+            "profile_text": redact_contact_text(profile_text),
+            "offer": redact_offer_mapping(_offer_for_prompt(offer)),
         }
         user_content = json.dumps(payload, ensure_ascii=False, indent=2)
         completion = self._client.chat.completions.create(

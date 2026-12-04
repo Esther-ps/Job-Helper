@@ -43,11 +43,13 @@ def test_pin_local_persistence_disables_telemetry_and_pins_hf_home(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("MEM0_TELEMETRY", raising=False)
+    monkeypatch.setenv("MEM0_TELEMETRY", "True")
     monkeypatch.delenv("HF_HOME", raising=False)
+    monkeypatch.delenv("FASTEMBED_CACHE_PATH", raising=False)
     _pin_local_persistence_env(tmp_path)
     assert os.environ["MEM0_TELEMETRY"] == "False"
     assert Path(os.environ["HF_HOME"]) == tmp_path / "huggingface"
+    assert Path(os.environ["FASTEMBED_CACHE_PATH"]) == tmp_path / "fastembed-cache"
 
 
 def test_build_mem0_config_uses_qdrant_url_from_env(

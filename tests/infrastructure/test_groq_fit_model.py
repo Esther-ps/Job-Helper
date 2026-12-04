@@ -119,6 +119,37 @@ def _explainer(
     return GroqFitExplainer(api_key=api_key, model=model, client=client)
 
 
+def test_explain_redacts_contact_before_sending_payload(example_criteria) -> None:
+    client = _mock_client(
+        content=json.dumps(
+            {
+                "explanation": "Encaje aceptable.",
+                "strengths": [],
+                "unmet_requirements": [],
+            }
+        )
+    )
+    explainer = _explainer(client)
+    offer = _offer()
+    offer_with_contact = offer.model_copy(
+        update={"description": "Stack Python. Contacto hiring@secret.test"}
+    )
+
+    explainer.explain(
+        offer_with_contact,
+        criteria=example_criteria,
+        profile_text="Perfil con ana@ejemplo.es y 612345678.",
+        score=70,
+    )
+
+    user_message = client.chat.completions.create.call_args.kwargs["messages"][1][
+        "content"
+    ]
+    assert "hiring@secret.test" not in user_message
+    assert "ana@ejemplo.es" not in user_message
+    assert "612345678" not in user_message
+
+
 def test_explain_maps_mock_completion_to_fit_explanation(example_criteria) -> None:
     payload = {
         "explanation": "Buen encaje de stack y modalidad.",

@@ -11,6 +11,7 @@ _SECTION = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _SUBSECTION = re.compile(r"^###\s+(.+?)\s*$", re.MULTILINE)
 _PHRASE_SPLIT = re.compile(r"[,;\n]+")
 _AND_SPLIT = re.compile(r"\s+y\s+", flags=re.IGNORECASE)
+_BULLET_PREFIX = re.compile(r"^[\s]*[-*•]\s+")
 
 _MASTERED_TITLE = "dominado"
 _LEARNING_TITLE = "en aprendizaje"
@@ -72,11 +73,11 @@ def _split_technology_phrases(body: str) -> tuple[str, ...]:
     seen: set[str] = set()
     ordered: list[str] = []
     for chunk in _PHRASE_SPLIT.split(text):
-        chunk = chunk.strip().rstrip(".")
+        chunk = _strip_markdown_bullet(chunk).rstrip(".")
         if not chunk:
             continue
         for part in _AND_SPLIT.split(chunk):
-            phrase = part.strip().rstrip(".")
+            phrase = _strip_markdown_bullet(part).rstrip(".")
             if not phrase:
                 continue
             key = normalize_text(phrase)
@@ -85,3 +86,7 @@ def _split_technology_phrases(body: str) -> tuple[str, ...]:
             seen.add(key)
             ordered.append(phrase)
     return tuple(ordered)
+
+
+def _strip_markdown_bullet(value: str) -> str:
+    return _BULLET_PREFIX.sub("", value.strip()).strip()

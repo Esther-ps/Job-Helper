@@ -2,35 +2,39 @@
 
 from __future__ import annotations
 
-import re
-
 from job_helper.application.fit_explainer import FitExplanation
+from job_helper.domain.sensitive_text import (
+    contains_forbidden_sensitive_text,
+    strip_control_characters,
+    text_reproduces_source,
+)
 
 _MAX_EXPLANATION_LEN = 4_000
 _MAX_LIST_ITEMS = 30
 _MAX_ITEM_LEN = 500
-_SECRET_PATTERN = re.compile(
-    r"(gsk_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9]{10,}|"
-    r"GROQ_API_KEY\s*=\s*\S+|api[_-]?key\s*[:=]\s*\S+)",
-    flags=re.IGNORECASE,
-)
-_CONTACT_PATTERN = re.compile(
-    r"[\w.+-]+@[\w.-]+\.\w{2,}|"
-    r"\+?\d[\d\s().\-]{8,}\d|"
-    r"\b(linkedin\.com/in/|wa\.me/|t\.me/)\S+",
-    flags=re.IGNORECASE,
-)
 
 
-def sanitize_fit_explanation(raw: FitExplanation) -> FitExplanation:
-    """Descarta explicaciones inválidas, con contacto o que parezcan secretos."""
-    if _contains_forbidden(raw.explanation):
-        return _empty_explanation()
-    explanation = _clean_text(raw.explanation, max_len=_MAX_EXPLANATION_LEN)
+def sanitize_fit_explanation(
+    raw: FitExplanation,
+    *,
+    offer_description: str = "",
+) -> FitExplanation:
+    """Descarta explicaciones inválidas, con contacto o copia de la descripción."""
+    explanation = _clean_field(
+        raw.explanation,
+        max_len=_MAX_EXPLANATION_LEN,
+        offer_description=offer_description,
+    )
     if not explanation:
         return _empty_explanation()
-    strengths = _clean_phrase_list(raw.strengths)
-    unmet = _clean_phrase_list(raw.unmet_requirements)
+    strengths = _clean_phrase_list(
+        raw.strengths,
+        offer_description=offer_description,
+    )
+    unmet = _clean_phrase_list(
+        raw.unmet_requirements,
+        offer_description=offer_description,
+    )
     return FitExplanation(
         explanation=explanation,
         strengths=strengths,
@@ -42,27 +46,39 @@ def _empty_explanation() -> FitExplanation:
     return FitExplanation(explanation="", strengths=(), unmet_requirements=())
 
 
-def _contains_forbidden(value: str) -> bool:
-    return bool(_SECRET_PATTERN.search(value) or _CONTACT_PATTERN.search(value))
-
-
-def _clean_phrase_list(items: tuple[str, ...]) -> tuple[str, ...]:
+def _clean_phrase_list(
+    items: tuple[str, ...],
+    *,
+    offer_description: str,
+) -> tuple[str, ...]:
     cleaned: list[str] = []
     for item in items[:_MAX_LIST_ITEMS]:
-        text = _clean_text(str(item), max_len=_MAX_ITEM_LEN)
-        if not text or _contains_forbidden(text):
-            continue
-        cleaned.append(text)
+        text = _clean_field(
+            str(item),
+            max_len=_MAX_ITEM_LEN,
+            offer_description=offer_description,
+        )
+        if text:
+            cleaned.append(text)
     return tuple(cleaned)
 
 
-def _clean_text(value: str, *, max_len: int) -> str:
-    stripped = value.strip()
-    if not stripped:
+def _clean_field(
+    value: str,
+    *,
+    max_len: int,
+    offer_description: str,
+) -> str:
+    without_controls = strip_control_characters(value)
+    if not without_controls:
         return ""
-    without_controls = "".join(
-        char for char in stripped if char == "\n" or char.isprintable()
-    ).strip()
+    if contains_forbidden_sensitive_text(without_controls):
+        return ""
+    if offer_description and text_reproduces_source(
+        without_controls,
+        offer_description,
+    ):
+        return ""
     if len(without_controls) > max_len:
         return without_controls[:max_len].rstrip()
     return without_controls

@@ -26,3 +26,20 @@ def test_parse_stack_without_section_returns_empty() -> None:
     stack = parse_stack_technologies(profile)
     assert stack.mastered == ()
     assert stack.learning == ()
+
+
+def test_parse_stack_strips_markdown_bullets() -> None:
+    profile = """## Stack
+
+### Dominado
+
+- Python
+* PostgreSQL
+
+### En aprendizaje
+
+• Go
+"""
+    stack = parse_stack_technologies(profile)
+    assert stack.mastered == ("Python", "PostgreSQL")
+    assert stack.learning == ("Go",)

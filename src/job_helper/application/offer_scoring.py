@@ -58,7 +58,16 @@ def score_offers(
     fit_explainer: FitExplainer | None = None,
 ) -> tuple[OfferFit, ...]:
     """Puntúa con reglas de dominio, persiste y devuelve las que pasan el umbral."""
-    known = score_store.seen_ids()
+    try:
+        known = score_store.seen_ids()
+    except DomainError:
+        raise
+    except Exception as cause:
+        raise OfferScoreStoreError(
+            message="No se pudo leer el estado de ofertas procesadas.",
+            cause=cause,
+        ) from cause
+
     scored: list[OfferFit] = []
     fit_threshold = criteria.limits.fit_threshold
     scored_this_run: set[str] = set()
@@ -96,6 +105,8 @@ def score_offers(
         except DomainError:
             raise
         except Exception as cause:
+            if scored:
+                return _finalize_scored(scored, fit_threshold)
             raise OfferScoreStoreError(
                 message="No se pudo guardar la puntuación de la oferta.",
                 cause=cause,
@@ -110,9 +121,15 @@ def score_offers(
 
         scored.append(fit)
 
+    return _finalize_scored(scored, fit_threshold)
+
+
+def _finalize_scored(
+    scored: list[OfferFit],
+    fit_threshold: int,
+) -> tuple[OfferFit, ...]:
     if not scored:
         return ()
-
     above_threshold = filter_by_fit_threshold(tuple(scored), fit_threshold)
     return sort_by_score_desc(above_threshold)
 
@@ -138,7 +155,10 @@ def _explain_offer(
         raise
     except Exception:
         return "", (), ()
-    safe = sanitize_fit_explanation(explained)
+    safe = sanitize_fit_explanation(
+        explained,
+        offer_description=offer.description,
+    )
     return (
         safe.explanation,
         safe.strengths,

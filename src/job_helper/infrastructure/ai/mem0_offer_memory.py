@@ -36,7 +36,6 @@ class Mem0OfferMemory:
             self._memory = memory
             return
         base = Path(data_dir)
-        base.mkdir(parents=True, exist_ok=True)
         _pin_local_persistence_env(base)
         config = _build_mem0_config(
             base,
@@ -86,8 +85,6 @@ def open_offer_memory(
     qdrant_url: str | None = None,
 ) -> OfferMemory:
     """Abre Mem0 local o una memoria nula si el SDK no puede arrancar (CB-06)."""
-    base = Path(data_dir)
-    _pin_local_persistence_env(base)
     try:
         return Mem0OfferMemory(
             data_dir=data_dir,
@@ -107,7 +104,11 @@ def _memory_from_config(config: dict[str, Any]) -> Any:
 
 
 def _pin_local_persistence_env(data_dir: Path) -> None:
-    os.environ.setdefault("MEM0_TELEMETRY", "False")
+    os.environ["MEM0_TELEMETRY"] = "False"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    fastembed_cache = data_dir / "fastembed-cache"
+    fastembed_cache.mkdir(parents=True, exist_ok=True)
+    os.environ["FASTEMBED_CACHE_PATH"] = str(fastembed_cache)
     hf_home = data_dir / "huggingface"
     hf_home.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("HF_HOME", str(hf_home))

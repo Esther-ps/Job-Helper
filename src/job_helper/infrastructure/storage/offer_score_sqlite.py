@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import AbstractContextManager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,18 +25,37 @@ CREATE TABLE IF NOT EXISTS offer_scores (
 """
 
 
+class _PersistentConnection(AbstractContextManager[sqlite3.Connection]):
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def __enter__(self) -> sqlite3.Connection:
+        return self._conn
+
+    def __exit__(self, *_args: object) -> bool:
+        return False
+
+
 class SqliteOfferScoreStore:
     """Almacén local de ids vistos o descartados con su última puntuación."""
 
     def __init__(self, path: str | Path = "data/offer-scores.sqlite") -> None:
+        path_str = str(path)
+        self._use_persistent_memory = path_str == ":memory:"
+        if self._use_persistent_memory:
+            self._memory_conn = sqlite3.connect(
+                ":memory:",
+                check_same_thread=False,
+            )
+            self._init_schema(self._memory_conn)
+            return
         self._path = Path(path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as conn:
-            conn.executescript(_SCHEMA)
-            _ensure_dimension_scores_column(conn)
+        with sqlite3.connect(self._path) as conn:
+            self._init_schema(conn)
 
     def get(self, linkedin_id: str) -> OfferScoreRecord | None:
-        with self._connect() as conn:
+        with self._connection() as conn:
             row = conn.execute(
                 """
                 SELECT status, score, dimension_scores, explanation,
@@ -71,7 +91,7 @@ class SqliteOfferScoreStore:
             fit.dimension_scores.model_dump(),
             ensure_ascii=False,
         )
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute(
                 """
                 INSERT INTO offer_scores (
@@ -106,12 +126,18 @@ class SqliteOfferScoreStore:
             )
 
     def seen_ids(self) -> frozenset[str]:
-        with self._connect() as conn:
+        with self._connection() as conn:
             rows = conn.execute("SELECT linkedin_id FROM offer_scores").fetchall()
         return frozenset(row[0] for row in rows)
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connection(self) -> AbstractContextManager[sqlite3.Connection]:
+        if self._use_persistent_memory:
+            return _PersistentConnection(self._memory_conn)
         return sqlite3.connect(self._path)
+
+    def _init_schema(self, conn: sqlite3.Connection) -> None:
+        conn.executescript(_SCHEMA)
+        _ensure_dimension_scores_column(conn)
 
 
 def _ensure_dimension_scores_column(conn: sqlite3.Connection) -> None:
