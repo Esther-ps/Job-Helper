@@ -4,7 +4,7 @@ Copyright (C) 2026 Esther Patiño
 
 Licencia [GNU General Public License v3.0](LICENSE).
 
-Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La recogida de ofertas v1 ya lista tarjetas y abre fichas mediante el puerto `OfferSource`. El proveedor de IA está pendiente de decisión y el notebook Jupyter llega en pasos posteriores.
+Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La recogida de ofertas v1 lista tarjetas y abre fichas mediante el puerto `OfferSource`. `score_offers` puntúa esas ofertas con el perfil y los criterios; Groq genera la puntuación y la explicación. El notebook Jupyter llega en pasos posteriores.
 
 ## Requisitos
 
@@ -54,11 +54,17 @@ Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en
 
 ## Recogida de ofertas
 
-`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. El cupo se comprueba antes de navegar (`ensure_search_available` y `ensure_offer_available`) y se consume solo tras el éxito; una ficha cuyo id no coincide con el de la tarjeta se rechaza sin consumir el cupo de apertura. Si el cupo se agota tras haber avanzado en la misma ejecución, se lanza `OfferCollectionQuotaExceeded` con las ofertas acumuladas y el presupuesto actualizado. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
+`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. El llamador pasa `seen_ids=score_store.seen_ids()` (ids vistos y descartados persistidos). `score_offers` no llama a `collect_offers`; `composition.build_app` no cablea este paso. El cupo se comprueba antes de navegar (`ensure_search_available` y `ensure_offer_available`) y se consume solo tras el éxito; una ficha cuyo id no coincide con el de la tarjeta se rechaza sin consumir el cupo de apertura. Si el cupo se agota tras haber avanzado en la misma ejecución, se lanza `OfferCollectionQuotaExceeded` con las ofertas acumuladas y el presupuesto actualizado. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
 
-## Proveedor de IA (pendiente de decisión)
+## Puntuación de ofertas
 
-El proveedor de IA y su despliegue no están decididos en esta entrega. LangChain y LangGraph están previstos solo en `src/job_helper/infrastructure/ai/`; no hay modelo ni servicio fijado. Mem0 (memoria), Qdrant (búsqueda vectorial) y SQLite (persistencia local) también están previstos, **no implementados**.
+`score_offers` (`job_helper.application.offer_scoring`) puntúa cada `JobOffer` recogido con `Criteria` y el texto de `profile.md` (`load_profile`). Groq (`GroqFitModel` en `infrastructure/ai/`) recibe ese perfil, la rúbrica y preferencias de `Criteria`, y los campos de `JobOffer` (incluye la descripción) y devuelve puntuación 0–100, explicación breve, fortalezas y requisitos no cubiertos. `JobOffer` no tiene campo de contacto. Las ofertas por debajo de `limits.fit_threshold` no salen; el resto se ordena de mayor a menor puntuación.
+
+`GROQ_API_KEY` y `GROQ_MODEL` viven en `.env` (gitignore). Copia `.env.example` y rellena esas variables; no las subas al repositorio. El adaptador real de Mem0 las usa al construirse.
+
+SQLite (`SqliteOfferScoreStore` en `infrastructure/storage/`) guarda en `data/offer-scores.sqlite` el `linkedin_id`, el estado visto o descartado, la última puntuación y los motivos. Mem0 (`Mem0OfferMemory` en `infrastructure/ai/`) guarda los mismos hechos en el PC, con Qdrant embebido en `data/mem0-qdrant` e historial `data/mem0-history.db`. No se persisten la descripción completa ni datos de contacto. Los ids ya vistos o descartados no vuelven a puntuar; el llamador los reutiliza en `collect_offers` con `seen_ids=score_store.seen_ids()`. Para borrar esas copias locales, elimina a mano esos tres caminos (o la carpeta `data/`, que git ya ignora).
+
+La suite por defecto no llama a Groq ni a la red: sustituye los puertos `FitModel` y `OfferMemory` y usa SQLite temporal o en memoria.
 
 ## Tests y lint
 

@@ -1,0 +1,240 @@
+"""Persistencia SQLite de puntuaciones por oferta."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from job_helper.application.offer_score_store import OfferScoreRecord
+from job_helper.application.offer_scoring import OfferScoreStoreError, score_offers
+from job_helper.domain.criteria import (
+    CompanySizeRange,
+    Criteria,
+    Exclusions,
+    ExecutionLimits,
+    Preferences,
+    RubricWeights,
+    SalaryPreference,
+    ScoringRules,
+    SearchCriteria,
+)
+from job_helper.domain.job_offer import JobOffer, WorkModality
+from job_helper.domain.offer_fit import OfferFit, OfferScoreStatus, build_offer_fit
+from job_helper.infrastructure.storage.offer_score_sqlite import SqliteOfferScoreStore
+
+_SECRET_DESCRIPTION = (
+    "Descripción larga de la oferta con stack Python y contacto hiring@secret.test"
+)
+_CONTACT_SNIPPET = "hiring@secret.test"
+
+
+def _criteria(*, fit_threshold: int = 70) -> Criteria:
+    return Criteria(
+        searches=(
+            SearchCriteria(
+                roles=("backend",),
+                locations=("Madrid",),
+                modalities=(WorkModality.REMOTE,),
+                posted_within="f_TPR=r86400",
+            ),
+        ),
+        limits=ExecutionLimits(
+            max_searches=3,
+            max_offers_opened=30,
+            max_profiles_visited=3,
+            fit_threshold=fit_threshold,
+        ),
+        company_trust_signals=("verified_page",),
+        accepted_languages=("español", "inglés"),
+        preferences=Preferences(
+            locations=("Madrid",),
+            salary=SalaryPreference(minimum=36_000, desired=50_000),
+            primary_modality=WorkModality.REMOTE,
+            company_size=(CompanySizeRange(minimum=11, maximum=50),),
+        ),
+        exclusions=Exclusions(
+            title_words=(),
+            description_words=(),
+            technologies=(),
+            required_languages=(),
+            seniority=(),
+            companies=(),
+            sectors=(),
+            contract_types=(),
+            locations=(),
+        ),
+        rubric=RubricWeights(
+            stack_fit=30,
+            seniority=15,
+            modality_and_location=15,
+            salary=15,
+            company_trust=15,
+            company_size=10,
+        ),
+        rules=ScoringRules(missing_salary_does_not_penalize=True),
+    )
+
+
+def _offer(linkedin_id: str) -> JobOffer:
+    return JobOffer(
+        linkedin_id=linkedin_id,
+        title="Backend Developer",
+        company="Acme",
+        location="Madrid",
+        modality=WorkModality.REMOTE,
+        description=_SECRET_DESCRIPTION,
+        salary_annual_eur=None,
+        seniority="mid",
+        contract_type="indefinido",
+        sector="software",
+        url=f"https://example.test/job/{linkedin_id}",
+    )
+
+
+def _fit(offer: JobOffer, *, score: int = 80) -> OfferFit:
+    return build_offer_fit(
+        offer=offer,
+        score=score,
+        explanation="Encaje razonable sin datos de contacto.",
+        strengths=("Python",),
+        unmet_requirements=("kubernetes",),
+        fit_threshold=70,
+    )
+
+
+class _Memory:
+    def __init__(self) -> None:
+        self._known: set[str] = set()
+        self.remember_calls: list[OfferFit] = []
+
+    def remember(self, fit: OfferFit) -> None:
+        self.remember_calls.append(fit)
+        self._known.add(fit.offer.linkedin_id)
+
+    def known_ids(self) -> frozenset[str]:
+        return frozenset(self._known)
+
+
+class _FitModel:
+    def __init__(self, fit: OfferFit) -> None:
+        self._fit = fit
+        self.calls: list[str] = []
+
+    def score(
+        self,
+        offer: JobOffer,
+        *,
+        criteria: Criteria,
+        profile_text: str,
+    ) -> OfferFit:
+        del criteria, profile_text
+        self.calls.append(offer.linkedin_id)
+        return self._fit.model_copy(update={"offer": offer})
+
+
+def _table_columns(conn: sqlite3.Connection) -> tuple[str, ...]:
+    rows = conn.execute("PRAGMA table_info(offer_scores)").fetchall()
+    return tuple(row[1] for row in rows)
+
+
+def test_sqlite_round_trip_put_get_and_seen_ids(tmp_path: Path) -> None:
+    db = tmp_path / "offer-scores.sqlite"
+    store = SqliteOfferScoreStore(db)
+    offer = _offer("job-round-trip")
+    fit = _fit(offer)
+
+    store.put(fit)
+
+    record = store.get("job-round-trip")
+    assert record == OfferScoreRecord(
+        linkedin_id="job-round-trip",
+        status=OfferScoreStatus.SEEN,
+        score=80,
+        explanation="Encaje razonable sin datos de contacto.",
+        strengths=("Python",),
+        unmet_requirements=("kubernetes",),
+    )
+    assert store.seen_ids() == frozenset({"job-round-trip"})
+
+
+def test_sqlite_upsert_replaces_previous_score(tmp_path: Path) -> None:
+    db = tmp_path / "offer-scores.sqlite"
+    store = SqliteOfferScoreStore(db)
+    offer = _offer("job-upsert")
+
+    store.put(_fit(offer, score=72))
+    updated = build_offer_fit(
+        offer=offer,
+        score=88,
+        explanation="Mejor encaje tras segunda pasada.",
+        strengths=("Python", "FastAPI"),
+        unmet_requirements=(),
+        fit_threshold=70,
+    )
+    store.put(updated)
+
+    record = store.get("job-upsert")
+    assert record is not None
+    assert record.score == 88
+    assert record.explanation == "Mejor encaje tras segunda pasada."
+    assert record.strengths == ("Python", "FastAPI")
+    assert store.seen_ids() == frozenset({"job-upsert"})
+
+
+def test_store_does_not_write_description(tmp_path: Path) -> None:
+    db = tmp_path / "offer-scores.sqlite"
+    store = SqliteOfferScoreStore(db)
+    offer = _offer("job-minimize")
+    store.put(_fit(offer))
+
+    with sqlite3.connect(db) as conn:
+        columns = _table_columns(conn)
+        assert "description" not in columns
+        assert "contact" not in columns
+        rows = conn.execute(
+            """
+            SELECT linkedin_id, status, score, explanation,
+                   strengths, unmet_requirements
+            FROM offer_scores
+            """
+        ).fetchall()
+
+    assert len(rows) == 1
+    blob = " ".join(str(cell) for cell in rows[0])
+    assert _SECRET_DESCRIPTION not in blob
+    assert _CONTACT_SNIPPET not in blob
+
+
+def test_sqlite_write_failure_raises_technical_store_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = tmp_path / "offer-scores.sqlite"
+    store = SqliteOfferScoreStore(db)
+    offer = _offer("job-fail-store")
+    fit_model = _FitModel(_fit(offer))
+    memory = _Memory()
+    secret_profile = "texto-secreto-perfil-no-en-error"
+
+    def failing_put(fit: OfferFit) -> None:
+        del fit
+        raise sqlite3.OperationalError("simulated disk I/O error")
+
+    monkeypatch.setattr(store, "put", failing_put)
+
+    with pytest.raises(OfferScoreStoreError) as exc_info:
+        score_offers(
+            offers=(offer,),
+            criteria=_criteria(),
+            profile_text=secret_profile,
+            fit_model=fit_model,
+            score_store=store,
+            offer_memory=memory,
+        )
+
+    assert isinstance(exc_info.value.__cause__, sqlite3.OperationalError)
+    assert secret_profile not in exc_info.value.message
+    assert _SECRET_DESCRIPTION not in exc_info.value.message
+    assert memory.remember_calls == []
