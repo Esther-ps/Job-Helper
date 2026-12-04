@@ -13,7 +13,7 @@ Fecha: 2026-12-04.
 | Plantillas y código | Repositorio git | Integridad del producto |
 | Clave Groq (`GROQ_API_KEY`) y modelo (`GROQ_MODEL`) | `.env` local (gitignore) | Acceso a la API de explicación |
 | Puntuaciones SQLite | `data/offer-scores.sqlite` (gitignore) | Ids, puntuación total, puntuación por dimensión y motivos; sin descripción ni contacto |
-| Mem0 local | `data/mem0-qdrant`, `data/mem0-history.db`, `data/huggingface` (gitignore) | Memoria auxiliar; Qdrant embebido; telemetría Mem0 desactivada |
+| Mem0 local | `data/qdrant-storage`, `data/mem0-history.db`, `data/huggingface` (gitignore) | Memoria auxiliar; Qdrant en Docker; telemetría Mem0 desactivada antes del import |
 | Groq (API de chat) | Servicio externo | Recibe perfil, criterios y texto de oferta para explicar; no puntúa |
 
 Fuente: README.md; .gitignore; pyproject.toml; `.env.example`

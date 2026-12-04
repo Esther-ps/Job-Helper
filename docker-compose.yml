@@ -1,0 +1,10 @@
+# Qdrant para Mem0 (memoria semántica auxiliar). Datos en data/qdrant-storage (gitignore vía data/).
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - ./data/qdrant-storage:/qdrant/storage
+    restart: unless-stopped

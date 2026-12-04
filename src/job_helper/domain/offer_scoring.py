@@ -8,7 +8,8 @@ from job_helper.domain.offer_fit import OfferDimensionScores, validate_fit_score
 from job_helper.domain.profile_stack import parse_stack_technologies
 from job_helper.domain.text_matching import contains_whole_phrase
 
-_LEARNING_STACK_WEIGHT = 50
+_MASTERED_TECH_WEIGHT = 100
+_LEARNING_TECH_WEIGHT = 50
 
 
 class OfferScoreBreakdown:
@@ -111,29 +112,21 @@ def dimension_seniority(offer: JobOffer, *, profile_text: str) -> int:
 
 def dimension_stack_fit(offer: JobOffer, *, profile_text: str) -> int:
     stack = parse_stack_technologies(profile_text)
-    if not stack.mastered and not stack.learning:
-        return 100
+    weighted_entries: list[tuple[int, bool]] = []
     haystack = f"{offer.title}\n{offer.description}"
-    if stack.mastered:
-        mastered_hits = sum(
-            1 for phrase in stack.mastered if contains_whole_phrase(haystack, phrase)
+    for phrase in stack.mastered:
+        weighted_entries.append(
+            (_MASTERED_TECH_WEIGHT, contains_whole_phrase(haystack, phrase))
         )
-        score = (100 * mastered_hits) // len(stack.mastered)
-    elif stack.learning:
-        learning_hits = sum(
-            1 for phrase in stack.learning if contains_whole_phrase(haystack, phrase)
+    for phrase in stack.learning:
+        weighted_entries.append(
+            (_LEARNING_TECH_WEIGHT, contains_whole_phrase(haystack, phrase))
         )
-        return (_LEARNING_STACK_WEIGHT * learning_hits) // len(stack.learning)
-    else:
-        score = 100
-    if stack.learning and stack.mastered:
-        learning_hits = sum(
-            1 for phrase in stack.learning if contains_whole_phrase(haystack, phrase)
-        )
-        if learning_hits:
-            bonus = (_LEARNING_STACK_WEIGHT * learning_hits) // len(stack.learning)
-            score = min(100, score + bonus)
-    return score
+    if not weighted_entries:
+        return 100
+    numerator = sum(weight for weight, hit in weighted_entries if hit)
+    denominator = sum(weight for weight, _ in weighted_entries)
+    return (100 * numerator) // denominator
 
 
 def dimension_company_trust() -> int:

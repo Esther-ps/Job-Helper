@@ -217,6 +217,27 @@ def test_system_prompt_does_not_recalculate_domain_score() -> None:
     assert "reglas objetivas" in _SYSTEM_PROMPT
 
 
+def test_explain_rejects_empty_explanation(example_criteria) -> None:
+    client = _mock_client(
+        content=json.dumps(
+            {
+                "explanation": "   ",
+                "strengths": [],
+                "unmet_requirements": [],
+            }
+        )
+    )
+    explainer = _explainer(client)
+
+    with pytest.raises(ValueError, match="esquema esperado"):
+        explainer.explain(
+            _offer(),
+            criteria=example_criteria,
+            profile_text="x",
+            score=50,
+        )
+
+
 def test_explain_raises_on_invalid_json(example_criteria) -> None:
     client = _mock_client(content="no es json")
     explainer = _explainer(client)

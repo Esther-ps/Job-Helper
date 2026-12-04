@@ -6,8 +6,6 @@ import os
 from pathlib import Path
 from typing import Any
 
-from mem0 import Memory
-
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.domain.offer_fit import OfferFit
 from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
@@ -16,6 +14,8 @@ _DEFAULT_USER_ID = "job-helper"
 _FASTEMBED_MODEL = "BAAI/bge-small-en-v1.5"
 _FASTEMBED_DIMS = 384
 _KNOWN_IDS_TOP_K = 10_000
+_DEFAULT_QDRANT_URL = "http://localhost:6333"
+_QDRANT_COLLECTION = "offer_fits"
 
 
 class Mem0OfferMemory:
@@ -26,9 +26,10 @@ class Mem0OfferMemory:
         *,
         data_dir: str | Path = "data",
         user_id: str = _DEFAULT_USER_ID,
-        memory: Memory | None = None,
+        memory: Any | None = None,
         groq_api_key: str | None = None,
         groq_model: str | None = None,
+        qdrant_url: str | None = None,
     ) -> None:
         self._user_id = user_id
         if memory is not None:
@@ -41,8 +42,9 @@ class Mem0OfferMemory:
             base,
             groq_api_key=groq_api_key or os.environ.get("GROQ_API_KEY", ""),
             groq_model=groq_model or os.environ.get("GROQ_MODEL", ""),
+            qdrant_url=qdrant_url or os.environ.get("QDRANT_URL", _DEFAULT_QDRANT_URL),
         )
-        self._memory = Memory.from_config(config)
+        self._memory = _memory_from_config(config)
 
     def remember(self, fit: OfferFit) -> None:
         text = _fit_memory_text(fit)
@@ -81,17 +83,27 @@ def open_offer_memory(
     user_id: str = _DEFAULT_USER_ID,
     groq_api_key: str | None = None,
     groq_model: str | None = None,
+    qdrant_url: str | None = None,
 ) -> OfferMemory:
     """Abre Mem0 local o una memoria nula si el SDK no puede arrancar (CB-06)."""
+    base = Path(data_dir)
+    _pin_local_persistence_env(base)
     try:
         return Mem0OfferMemory(
             data_dir=data_dir,
             user_id=user_id,
             groq_api_key=groq_api_key,
             groq_model=groq_model,
+            qdrant_url=qdrant_url,
         )
     except Exception:
         return NullOfferMemory()
+
+
+def _memory_from_config(config: dict[str, Any]) -> Any:
+    from mem0 import Memory
+
+    return Memory.from_config(config)
 
 
 def _pin_local_persistence_env(data_dir: Path) -> None:
@@ -106,16 +118,21 @@ def _build_mem0_config(
     *,
     groq_api_key: str = "",
     groq_model: str = "",
+    qdrant_url: str | None = None,
 ) -> dict[str, Any]:
+    resolved_qdrant = qdrant_url or os.environ.get("QDRANT_URL", _DEFAULT_QDRANT_URL)
+    qdrant_config: dict[str, Any] = {
+        "collection_name": _QDRANT_COLLECTION,
+        "url": resolved_qdrant,
+        "embedding_model_dims": _FASTEMBED_DIMS,
+    }
+    api_key = os.environ.get("QDRANT_API_KEY", "").strip()
+    if api_key:
+        qdrant_config["api_key"] = api_key
     config: dict[str, Any] = {
         "vector_store": {
             "provider": "qdrant",
-            "config": {
-                "collection_name": "offer_fits",
-                "path": str(data_dir / "mem0-qdrant"),
-                "on_disk": True,
-                "embedding_model_dims": _FASTEMBED_DIMS,
-            },
+            "config": qdrant_config,
         },
         "embedder": {
             "provider": "fastembed",

@@ -127,9 +127,14 @@ def _parse_completion(raw_content: str) -> FitExplanation:
         raise ValueError(msg)
     data.pop("score", None)
     try:
-        explanation = str(data["explanation"])
-        strengths = tuple(str(item) for item in data["strengths"])
-        unmet = tuple(str(item) for item in data["unmet_requirements"])
+        explanation = _require_non_empty_string(
+            data["explanation"], field="explanation"
+        )
+        strengths = _require_string_list(data["strengths"], field="strengths")
+        unmet = _require_string_list(
+            data["unmet_requirements"],
+            field="unmet_requirements",
+        )
     except (KeyError, TypeError, ValueError) as exc:
         msg = "La respuesta del modelo no cumple el esquema esperado."
         raise ValueError(msg) from exc
@@ -138,3 +143,29 @@ def _parse_completion(raw_content: str) -> FitExplanation:
         strengths=strengths,
         unmet_requirements=unmet,
     )
+
+
+def _require_non_empty_string(value: object, *, field: str) -> str:
+    if not isinstance(value, str):
+        msg = f"El campo {field} no es una cadena."
+        raise ValueError(msg)
+    cleaned = value.strip()
+    if not cleaned:
+        msg = f"El campo {field} está vacío."
+        raise ValueError(msg)
+    return cleaned
+
+
+def _require_string_list(value: object, *, field: str) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        msg = f"El campo {field} no es una lista."
+        raise ValueError(msg)
+    items: list[str] = []
+    for index, item in enumerate(value):
+        if not isinstance(item, str):
+            msg = f"El campo {field}[{index}] no es una cadena."
+            raise ValueError(msg)
+        cleaned = item.strip()
+        if cleaned:
+            items.append(cleaned)
+    return tuple(items)

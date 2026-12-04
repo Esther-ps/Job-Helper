@@ -371,6 +371,26 @@ def test_empty_offers_does_not_call_explainer() -> None:
     assert explainer.calls == []
 
 
+def test_duplicate_id_in_same_run_is_scored_once() -> None:
+    offer_a = _card("dup", description="Stack Python.")
+    offer_b = _card("dup", description="Otra descripción no usada.")
+    explainer = FakeFitExplainer()
+    store = FakeOfferScoreStore()
+    memory = FakeOfferMemory()
+
+    result = _run(
+        offers=(offer_a, offer_b),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
+    )
+
+    assert len(result) == 1
+    assert store.put_calls == ["dup"]
+    assert explainer.calls == [("dup", result[0].score)]
+    assert memory.remember_calls == ["dup"]
+
+
 def test_memory_known_ids_do_not_skip_scoring() -> None:
     """Solo SQLite decide qué ofertas ya se procesaron."""
     offer = _card("mem-only-known")

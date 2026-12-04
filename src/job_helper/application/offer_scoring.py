@@ -59,15 +59,15 @@ def score_offers(
 ) -> tuple[OfferFit, ...]:
     """Puntúa con reglas de dominio, persiste y devuelve las que pasan el umbral."""
     known = score_store.seen_ids()
-    pending = tuple(offer for offer in offers if offer.linkedin_id not in known)
-
-    if not pending:
-        return ()
-
     scored: list[OfferFit] = []
     fit_threshold = criteria.limits.fit_threshold
+    scored_this_run: set[str] = set()
 
-    for offer in pending:
+    for offer in offers:
+        linkedin_id = offer.linkedin_id
+        if linkedin_id in known or linkedin_id in scored_this_run:
+            continue
+        scored_this_run.add(linkedin_id)
         breakdown = score_offer(
             offer,
             criteria=criteria,
@@ -109,6 +109,9 @@ def score_offers(
             pass
 
         scored.append(fit)
+
+    if not scored:
+        return ()
 
     above_threshold = filter_by_fit_threshold(tuple(scored), fit_threshold)
     return sort_by_score_desc(above_threshold)

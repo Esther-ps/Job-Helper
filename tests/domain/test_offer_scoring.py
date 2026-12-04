@@ -127,8 +127,8 @@ Python
 
 Go
 """
-    assert dimension_stack_fit(offer_python, profile_text=profile) == 100
-    assert dimension_stack_fit(offer_go, profile_text=profile) == 50
+    assert dimension_stack_fit(offer_python, profile_text=profile) == 66
+    assert dimension_stack_fit(offer_go, profile_text=profile) == 33
     assert (
         dimension_stack_fit(
             _offer("none", description="Java solamente."),

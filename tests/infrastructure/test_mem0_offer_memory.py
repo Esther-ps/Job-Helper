@@ -50,12 +50,22 @@ def test_pin_local_persistence_disables_telemetry_and_pins_hf_home(
     assert Path(os.environ["HF_HOME"]) == tmp_path / "huggingface"
 
 
+def test_build_mem0_config_uses_qdrant_url_from_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("QDRANT_URL", "http://qdrant.test:6333")
+    config = _build_mem0_config(tmp_path, groq_api_key="", groq_model="")
+    assert config["vector_store"]["config"]["url"] == "http://qdrant.test:6333"
+
+
 def test_build_mem0_config_uses_fastembed_without_groq_llm(tmp_path: Path) -> None:
     config = _build_mem0_config(tmp_path, groq_api_key="", groq_model="")
 
     assert config["embedder"]["provider"] == "fastembed"
     assert "llm" not in config
-    assert config["vector_store"]["config"]["path"] == str(tmp_path / "mem0-qdrant")
+    assert config["vector_store"]["config"]["url"] == "http://localhost:6333"
+    assert "path" not in config["vector_store"]["config"]
     assert config["history_db_path"] == str(tmp_path / "mem0-history.db")
 
 
@@ -85,7 +95,7 @@ def test_constructs_without_groq_api_key(
         return MagicMock()
 
     with patch(
-        "job_helper.infrastructure.ai.mem0_offer_memory.Memory.from_config",
+        "job_helper.infrastructure.ai.mem0_offer_memory._memory_from_config",
         side_effect=fake_from_config,
     ):
         Mem0OfferMemory(data_dir=tmp_path)
@@ -111,7 +121,7 @@ def test_open_offer_memory_falls_back_on_real_mem0_constructor_failure(
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
 
     with patch(
-        "job_helper.infrastructure.ai.mem0_offer_memory.Memory.from_config",
+        "job_helper.infrastructure.ai.mem0_offer_memory._memory_from_config",
         side_effect=OpenAIError(_MEM0_CREDENTIALS_ERROR),
     ):
         offer_memory = open_offer_memory(data_dir=tmp_path)
@@ -128,7 +138,7 @@ def test_scoring_persists_when_mem0_constructor_fails(
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
     with patch(
-        "job_helper.infrastructure.ai.mem0_offer_memory.Memory.from_config",
+        "job_helper.infrastructure.ai.mem0_offer_memory._memory_from_config",
         side_effect=OpenAIError(_MEM0_CREDENTIALS_ERROR),
     ):
         offer_memory = open_offer_memory(data_dir=tmp_path)
