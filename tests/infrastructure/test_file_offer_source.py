@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -117,6 +118,77 @@ def test_invalid_list_json_raises(tmp_path: Path) -> None:
     (search_dir / "list.json").write_text("{json inválido", encoding="utf-8")
     with pytest.raises(BrowserSessionError):
         FileOfferSource(tmp_path).list_cards(_search())
+
+
+def test_empty_cards_list_returns_empty(tmp_path: Path) -> None:
+    search_dir = tmp_path / "backend-madrid"
+    search_dir.mkdir()
+    (search_dir / "list.json").write_text('{"cards": []}', encoding="utf-8")
+    assert FileOfferSource(tmp_path).list_cards(_search()) == ()
+
+
+def _write_listing(tmp_path: Path, linkedin_id: str) -> Path:
+    search_dir = tmp_path / "backend-madrid"
+    search_dir.mkdir()
+    card = {
+        "linkedin_id": linkedin_id,
+        "title": "Backend Developer",
+        "company": "Acme",
+        "location": "Madrid",
+        "modality": "remote",
+        "description": "",
+        "salary_annual_eur": None,
+        "seniority": "",
+        "contract_type": "",
+        "sector": "",
+        "url": f"https://example.test/job/{linkedin_id}",
+    }
+    (search_dir / "list.json").write_text(
+        json.dumps({"cards": [card]}),
+        encoding="utf-8",
+    )
+    return search_dir
+
+
+def _write_detail(search_dir: Path, linkedin_id: str, description: str) -> None:
+    details = search_dir / "details"
+    details.mkdir(exist_ok=True)
+    (details / f"{linkedin_id}.json").write_text(
+        json.dumps(
+            {
+                "linkedin_id": linkedin_id,
+                "title": "Backend Developer",
+                "company": "Acme",
+                "location": "Madrid",
+                "modality": "remote",
+                "description": description,
+                "salary_annual_eur": None,
+                "seniority": "",
+                "contract_type": "",
+                "sector": "",
+                "url": f"https://example.test/job/{linkedin_id}",
+            },
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_open_card_without_description_raises(tmp_path: Path) -> None:
+    search_dir = _write_listing(tmp_path, "1")
+    _write_detail(search_dir, "1", "")
+    source = FileOfferSource(tmp_path)
+    card = source.list_cards(_search())[0]
+    with pytest.raises(BrowserSessionError):
+        source.open_card(card, criteria=_criteria())
+
+
+def test_open_card_with_different_id_raises(tmp_path: Path) -> None:
+    search_dir = _write_listing(tmp_path, "1")
+    _write_detail(search_dir, "otro", "Detalle de la oferta.")
+    source = FileOfferSource(tmp_path)
+    card = source.list_cards(_search())[0]
+    with pytest.raises(BrowserSessionError):
+        source.open_card(card, criteria=_criteria())
 
 
 def test_invalid_card_mapping_raises(tmp_path: Path) -> None:

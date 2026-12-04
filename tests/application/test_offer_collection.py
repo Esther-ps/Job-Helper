@@ -142,6 +142,12 @@ class RecordingBudget:
         self.search_consumptions = 0
         self.offer_consumptions = 0
 
+    def ensure_search_available(self) -> None:
+        self._budget.ensure_search_available()
+
+    def ensure_offer_available(self) -> None:
+        self._budget.ensure_offer_available()
+
     def consume_search(self) -> RecordingBudget:
         self.search_consumptions += 1
         self._budget = self._budget.consume_search()
@@ -340,3 +346,62 @@ def test_propagates_volume_budget_exceeded() -> None:
             sleep=lambda _: None,
         )
     assert exc_info.value.code == "volume_budget.searches.exceeded"
+
+
+def test_exhausted_search_quota_prevents_listing() -> None:
+    criteria = _criteria()
+    limits = criteria.limits.model_copy(update={"max_searches": 0})
+    source = FakeOfferSource([(_card("1"),)])
+    with pytest.raises(DomainError) as exc_info:
+        collect_offers(
+            criteria=criteria,
+            budget=VolumeBudget(limits=limits),
+            seen_ids=frozenset(),
+            source=source,
+            brake=object(),  # type: ignore[arg-type]
+            between_steps=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+    assert exc_info.value.code == "volume_budget.searches.exceeded"
+    assert source.list_calls == []
+    assert source.open_calls == []
+
+
+def test_exhausted_offer_quota_prevents_opening() -> None:
+    criteria = _criteria()
+    limits = criteria.limits.model_copy(update={"max_offers_opened": 0})
+    source = FakeOfferSource([(_card("1"),)])
+    with pytest.raises(DomainError) as exc_info:
+        collect_offers(
+            criteria=criteria,
+            budget=VolumeBudget(limits=limits),
+            seen_ids=frozenset(),
+            source=source,
+            brake=object(),  # type: ignore[arg-type]
+            between_steps=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+    assert exc_info.value.code == "volume_budget.offers_opened.exceeded"
+    assert len(source.list_calls) == 1
+    assert source.open_calls == []
+
+
+def test_detail_id_mismatch_rejected_without_consuming_offer_quota() -> None:
+    source = FakeOfferSource(
+        [(_card("1"),)],
+        enrich={"1": _card("otro", description="Detalle")},
+    )
+    budget = RecordingBudget(_budget())
+    with pytest.raises(BrowserSessionError):
+        collect_offers(
+            criteria=_criteria(),
+            budget=budget,  # type: ignore[arg-type]
+            seen_ids=frozenset(),
+            source=source,
+            brake=object(),  # type: ignore[arg-type]
+            between_steps=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+    assert budget.search_consumptions == 1
+    assert budget.offer_consumptions == 0
+    assert len(source.open_calls) == 1

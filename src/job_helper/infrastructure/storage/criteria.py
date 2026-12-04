@@ -35,5 +35,5 @@ def load_criteria(path: Path | str) -> Criteria:
         if isinstance(exc, CriteriaLoadError):
             raise
         raise domain_error("criteria.load", "invalid", cause=exc) from exc
-    except ValidationError as exc:
+    except (ValidationError, KeyError, TypeError, ValueError) as exc:
         raise domain_error("criteria.load", "invalid", cause=exc) from exc

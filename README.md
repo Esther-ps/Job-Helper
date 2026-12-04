@@ -23,7 +23,7 @@ uv sync
 En el repositorio solo hay plantillas con datos ficticios:
 
 - `profile.md` — texto libre para el modelo.
-- `criteria.yaml` — criterios estructurados para el script (validación vía `load_criteria`).
+- `criteria.yaml` — criterios estructurados para el script (validación vía `load_criteria`). `fit_threshold` va de 0 a 100.
 
 Desde la raíz del proyecto, en PowerShell:
 
@@ -54,11 +54,11 @@ Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en
 
 ## Recogida de ofertas
 
-`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
+`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. El cupo se comprueba antes de navegar (`ensure_search_available` y `ensure_offer_available`) y se consume solo tras el éxito; una ficha cuyo id no coincide con el de la tarjeta se rechaza sin consumir el cupo de apertura. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
 
 ## Proveedor de IA (pendiente de decisión)
 
-El proveedor de IA y su despliegue no están decididos en esta entrega. LangChain y LangGraph están previstos solo en `src/job_helper/infrastructure/ai/`; no hay modelo ni servicio fijado.
+El proveedor de IA y su despliegue no están decididos en esta entrega. LangChain y LangGraph están previstos solo en `src/job_helper/infrastructure/ai/`; no hay modelo ni servicio fijado. Mem0 (memoria), Qdrant (búsqueda vectorial) y SQLite (persistencia local) también están previstos, **no implementados**.
 
 ## Tests y lint
 

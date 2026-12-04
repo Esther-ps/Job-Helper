@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from job_helper.application.browser_session import BrowserSessionError
 from job_helper.application.offer_source import OfferSource
 from job_helper.application.run_brake import RunBrake
 from job_helper.domain.criteria import Criteria, SearchCriteria
@@ -49,15 +50,21 @@ class LinkedInOfferSource:
             self._sleep(self._on_startup())
             self._first_navigation = False
         self._driver.visit(url, brake=self._brake, pause=self._between_steps)
-        return parse_search_cards(self._driver.html())
+        parsed = parse_search_cards(self._driver.html())
+        if parsed.status == "unrecognized":
+            raise BrowserSessionError(
+                message="La página de búsqueda no es reconocible."
+            )
+        return parsed.cards
 
     def open_card(self, card: JobOffer, *, criteria: Criteria) -> JobOffer:
         del criteria
         self._sleep(self._between_steps())
         self._driver.visit(card.url, brake=self._brake, pause=self._between_steps)
         html = self._driver.html()
-        self._sleep(self._reading(html))
-        return parse_job_detail(html, fallback=card)
+        detail = parse_job_detail(html, fallback=card)
+        self._sleep(self._reading(detail.description))
+        return detail
 
 
 def build_linkedin_offer_source(

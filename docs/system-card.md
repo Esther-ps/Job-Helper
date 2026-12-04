@@ -5,7 +5,7 @@ Fecha: 2026-12-03.
 
 ## Descripción del sistema
 
-job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). v1 ofrece plantillas de perfil/criterios, sesión de Chrome con Playwright, pausas humanas, freno de ejecución y recogida de ofertas: listar tarjetas y abrir fichas mediante el puerto `OfferSource`. El proveedor de IA está pendiente de decisión; LangChain y LangGraph quedan en `infrastructure/ai/` según `docs/ARCHITECTURE.md`.
+job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). v1 ofrece plantillas de perfil/criterios, sesión de Chrome con Playwright, pausas humanas, freno de ejecución y recogida de ofertas: listar tarjetas y abrir fichas mediante el puerto `OfferSource`. El proveedor de IA está pendiente de decisión; LangChain y LangGraph quedan en `infrastructure/ai/` según `docs/ARCHITECTURE.md`. Mem0, Qdrant y SQLite están previstos, no implementados.
 
 Fuente: README.md; pyproject.toml; docs/ARCHITECTURE.md
 
@@ -33,7 +33,7 @@ Fuente: README.md; tests/test_import.py
 
 ## Limitaciones y riesgos
 
-Listado limitado a 0–5 ofertas; la recogida de ofertas ya está en código y la IA aún no está integrada. El adaptador de LinkedIn depende del DOM de LinkedIn; las pruebas usan HTML y JSON ficticios. Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
+Listado limitado a 0–5 ofertas; la recogida de ofertas ya está en código y la IA aún no está integrada. `fit_threshold` va de 0 a 100 y el cupo se comprueba antes de navegar y se consume solo tras el éxito. El adaptador de LinkedIn depende del DOM de LinkedIn; las pruebas usan HTML y JSON ficticios. Clasificación AI Act en `docs/ai-act.md`; privacidad en `docs/dpia.md`; amenazas en `docs/security.md`.
 
 Fuente: docs/CONSTITUTION.md; docs/ai-act.md; docs/dpia.md; docs/security.md
 

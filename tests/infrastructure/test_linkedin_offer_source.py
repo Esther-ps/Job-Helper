@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +36,7 @@ _SEARCH_HTML = (_FIXTURES / "backend-madrid" / "search.html").read_text(
 _DETAIL_HTML = (_FIXTURES / "backend-madrid" / "details" / "4321.html").read_text(
     encoding="utf-8"
 )
+_EMPTY_HTML = (_FIXTURES / "backend-madrid" / "empty.html").read_text(encoding="utf-8")
 _STARTED = datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc)
 
 
@@ -64,6 +66,8 @@ class PlaywrightPageDouble:
     _html: str = ""
     goto_calls: list[str] = field(default_factory=list)
     custom_title: str | None = None
+    custom_html: str | None = None
+    title_error: Exception | None = None
 
     def goto(self, url: str, **kwargs: object) -> None:
         del kwargs
@@ -75,8 +79,12 @@ class PlaywrightPageDouble:
             self._html = _DETAIL_HTML
         else:
             raise RuntimeError(f"URL inesperada en doble: {url}")
+        if self.custom_html is not None:
+            self._html = self.custom_html
 
     def title(self) -> str:
+        if self.title_error is not None:
+            raise self.title_error
         if self.custom_title is not None:
             return self.custom_title
         if "jobs/search" in self.url:
@@ -138,10 +146,16 @@ def _criteria() -> Criteria:
     )
 
 
-def _source(page: PlaywrightPageDouble) -> LinkedInOfferSource:
+def _source(
+    page: PlaywrightPageDouble,
+    *,
+    reading: Callable[[str], float] = lambda _text: 0.0,
+    log: FakeRunLog | None = None,
+    blocker: FakeRunBlocker | None = None,
+) -> LinkedInOfferSource:
     brake = build_run_brake(
-        FakeRunBlocker(),
-        FakeRunLog(),
+        blocker or FakeRunBlocker(),
+        log or FakeRunLog(),
         clock=lambda: _STARTED,
     )
     brake.start(limits=_criteria().limits)
@@ -150,7 +164,7 @@ def _source(page: PlaywrightPageDouble) -> LinkedInOfferSource:
         driver=driver,
         brake=brake,
         between_steps=between_steps_delay,
-        reading=lambda _text: 0.0,
+        reading=reading,
         on_startup=lambda: 0.0,
         sleeper=lambda _: None,
     )
@@ -249,9 +263,112 @@ def test_risk_signal_propagates_and_is_logged() -> None:
 
 def test_contact_in_detail_is_not_copied_into_offer() -> None:
     page = PlaywrightPageDouble()
-    source = _source(page)
+    log = FakeRunLog()
+    source = _source(page, log=log)
     cards = source.list_cards(_search())
     enriched = source.open_card(cards[0], criteria=_criteria())
     dumped = str(enriched.model_dump())
     assert "hidden@example.com" not in dumped
     assert "contact" not in dumped
+    assert "hidden@example.com" not in str(log.entries)
+
+
+@pytest.mark.parametrize("finished", [False, True])
+def test_inactive_brake_prevents_navigation(finished: bool) -> None:
+    page = PlaywrightPageDouble()
+    brake = build_run_brake(FakeRunBlocker(), FakeRunLog(), clock=lambda: _STARTED)
+    if finished:
+        brake.start(limits=_criteria().limits)
+        brake.finish(result="ok")
+    source = LinkedInOfferSource(
+        driver=PageDriver(lambda: page, sleeper=lambda _: None),
+        brake=brake,
+        on_startup=lambda: 0.0,
+        sleeper=lambda _: None,
+    )
+    with pytest.raises(RuntimeError):
+        source.list_cards(_search())
+    assert page.goto_calls == []
+
+
+def test_unrecognized_search_html_raises() -> None:
+    page = PlaywrightPageDouble(custom_html="<html><body><p>Hola</p></body></html>")
+    source = _source(page)
+    with pytest.raises(BrowserSessionError):
+        source.list_cards(_search())
+    assert len(page.goto_calls) == 1
+
+
+def test_empty_search_marker_returns_no_cards() -> None:
+    page = PlaywrightPageDouble(custom_html=_EMPTY_HTML)
+    source = _source(page)
+    assert source.list_cards(_search()) == ()
+    assert len(page.goto_calls) == 1
+
+
+def test_detail_without_description_raises() -> None:
+    page = PlaywrightPageDouble()
+    source = _source(page)
+    cards = source.list_cards(_search())
+    page.custom_html = _DETAIL_HTML.replace(
+        'data-description="APIs en Python y servicios cloud."',
+        'data-description=""',
+    )
+    with pytest.raises(BrowserSessionError):
+        source.open_card(cards[0], criteria=_criteria())
+
+
+def test_detail_with_different_id_raises() -> None:
+    page = PlaywrightPageDouble()
+    source = _source(page)
+    cards = source.list_cards(_search())
+    page.custom_html = _DETAIL_HTML.replace(
+        'data-linkedin-id="4321"', 'data-linkedin-id="9999"'
+    )
+    with pytest.raises(BrowserSessionError):
+        source.open_card(cards[0], criteria=_criteria())
+
+
+def test_failing_title_becomes_browser_session_error() -> None:
+    failure = RuntimeError("título no disponible")
+    page = PlaywrightPageDouble(title_error=failure)
+    source = _source(page)
+    with pytest.raises(BrowserSessionError) as exc_info:
+        source.list_cards(_search())
+    assert exc_info.value.__cause__ is failure
+    assert len(page.goto_calls) == 1
+
+
+def test_failed_navigation_does_not_record_visit() -> None:
+    page = PlaywrightPageDouble()
+    log = FakeRunLog()
+
+    def failing_goto(page_obj: object, url: str) -> None:
+        del page_obj, url
+        raise TimeoutError("fallo de red")
+
+    brake = build_run_brake(FakeRunBlocker(), log, clock=lambda: _STARTED)
+    brake.start(limits=_criteria().limits)
+    source = LinkedInOfferSource(
+        driver=PageDriver(
+            lambda: page,
+            sleeper=lambda _: None,
+            goto_impl=failing_goto,
+        ),
+        brake=brake,
+        on_startup=lambda: 0.0,
+        sleeper=lambda _: None,
+    )
+    with pytest.raises(BrowserSessionError):
+        source.list_cards(_search())
+    assert log.entries == []
+
+
+def test_reading_receives_detail_description_not_html() -> None:
+    seen: list[str] = []
+    page = PlaywrightPageDouble()
+    source = _source(page, reading=lambda text: seen.append(text) or 0.0)
+    cards = source.list_cards(_search())
+    enriched = source.open_card(cards[0], criteria=_criteria())
+    assert seen == [enriched.description]
+    assert "data-linkedin-id" not in seen[0]

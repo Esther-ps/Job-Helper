@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from job_helper.application.browser_session import BrowserSessionError
 from job_helper.application.offer_source import OfferSource
 from job_helper.application.run_brake import RunBrake
 from job_helper.domain.criteria import Criteria
@@ -32,6 +33,7 @@ def collect_offers(
     known_ids = set(seen_ids)
 
     for search in criteria.searches:
+        budget.ensure_search_available()
         cards = source.list_cards(search)
         budget = budget.consume_search()
 
@@ -43,8 +45,16 @@ def collect_offers(
                 known_ids.add(card.linkedin_id)
                 continue
 
+            budget.ensure_offer_available()
             sleep(between_steps())
             enriched = source.open_card(card, criteria=criteria)
+            if enriched.linkedin_id != card.linkedin_id:
+                raise BrowserSessionError(
+                    message=(
+                        "La ficha abierta no corresponde a la tarjeta solicitada: "
+                        f"{card.linkedin_id} != {enriched.linkedin_id}."
+                    ),
+                )
             budget = budget.consume_offer_opened()
             known_ids.add(card.linkedin_id)
 

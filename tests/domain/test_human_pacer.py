@@ -6,6 +6,8 @@ import ast
 import random
 from pathlib import Path
 
+import pytest
+
 import job_helper.domain.human_pacer as human_pacer
 from job_helper.domain.human_pacer import (
     between_steps_delay,
@@ -51,6 +53,13 @@ def test_reading_delay_empty_text() -> None:
     random.seed(0)
     value = reading_delay("")
     assert 0.5 <= value <= 1.8
+
+
+@pytest.mark.parametrize("seed", [0, 1, 42])
+def test_reading_delay_is_capped_for_long_text(seed: int) -> None:
+    random.seed(seed)
+    value = reading_delay("x" * 100_000)
+    assert value <= 30.0
 
 
 def test_domain_pacer_does_not_sleep() -> None:

@@ -82,7 +82,19 @@ class FileOfferSource:
             raise BrowserSessionError(
                 message=f"No hay fixture de ficha para la oferta {card.linkedin_id}.",
             )
-        return _job_offer_from_mapping(_load_json(detail_path))
+        detail = _job_offer_from_mapping(_load_json(detail_path))
+        if not detail.description.strip():
+            raise BrowserSessionError(
+                message=f"La ficha de {card.linkedin_id} no tiene descripción."
+            )
+        if detail.linkedin_id != card.linkedin_id:
+            raise BrowserSessionError(
+                message=(
+                    "El id de la ficha no coincide con el de la tarjeta: "
+                    f"{card.linkedin_id} != {detail.linkedin_id}."
+                ),
+            )
+        return detail
 
 
 def build_file_offer_source(root: Path) -> OfferSource:

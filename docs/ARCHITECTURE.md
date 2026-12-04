@@ -9,7 +9,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Presentación | `notebooks/*.ipynb` | Interfaz Jupyter prevista; solo llama a `composition.py` |
 | Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `OfferSource`; `RunBrake`, `build_run_brake` y `collect_offers`. Casos de uso previstos: `OfferScorer`, `ProfileSummarizer` |
 | Dominio | `src/job_helper/domain/**` | `JobOffer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `build_linkedin_search_url`, `human_pacer`, `session_policy`, `risk_signal` |
-| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `run_block`, `run_log`, `file_offer_source`. `ai/`: previsto |
+| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `run_block`, `run_log`, `file_offer_source`. `ai/`: previsto (LangChain, LangGraph; Mem0, Qdrant y SQLite previstos, no implementados) |
 | Shared | `src/job_helper/shared/**` | Catálogo de errores transversal |
 | Platform | — | Playwright como dependencia; no es código fuente |
 | Raíz de composición | `src/job_helper/composition.py` | Conecta adaptadores con casos de uso |
@@ -24,8 +24,9 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 ## Recorte v1 (producto)
 
 - Lista diaria de 0–5 ofertas; límites y exclusiones en `criteria.yaml` local.
-- LangChain y LangGraph solo en `infrastructure/ai/` cuando se añadan.
+- LangChain y LangGraph solo en `infrastructure/ai/` cuando se añadan. Mem0, Qdrant y SQLite están previstos, no implementados.
 - Proveedor de IA y despliegue pendientes de decisión (TBD); sin modelo fijado en esta entrega.
+- `fit_threshold` va de 0 a 100; el cupo se comprueba antes de navegar y se consume solo tras el éxito.
 
 ## Operaciones relevantes
 
@@ -55,7 +56,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 ## Errores de dominio y técnicos
 
 - Entrega de dominio: excepciones Python (`DomainError` en `job_helper.shared.errors`; reexportadas en `job_helper.domain`).
-- Modelos de valor: Pydantic con `DomainModel` (`frozen=True`, `extra="forbid"`) en `domain/model.py`; `VolumeBudget` es inmutable y devuelve copias al consumir cupo.
+- Modelos de valor: Pydantic con `DomainModel` (`frozen=True`, `extra="forbid"`) en `domain/model.py`; `VolumeBudget` es inmutable y devuelve copias al consumir cupo. `ensure_search_available` y `ensure_offer_available` comprueban el cupo antes de navegar; `consume_search` y `consume_offer_opened` lo consumen solo tras el éxito. `ExecutionLimits.fit_threshold` va de 0 a 100.
 - Carga de criterios: `load_criteria` en `infrastructure/storage/criteria.py`; fallos con `CriteriaLoadError`. `ExecutionLimits` exige valores no negativos y rechaza `max_searches`, `max_offers_opened` y `max_profiles_visited` por encima de los topes duros 3/30/3 (no recorta en silencio). Cada búsqueda admite varias `modalities`; `primary_modality` en preferencias orienta la puntuación y no filtra ofertas en `find_exclusion`.
 - Sesión de navegador: `BrowserSessionError` en `application/browser_session.py`; `PortLeaseError` en `infrastructure/browser/port_lease.py` (el adaptador lo convierte). `connect()` libera recursos con `close()` si falla la conexión o la política de sesión.
 - Política de sesión: `decide_session` exige cookie `li_at` con valor no vacío y sin caducar cuando recibe el listado completo de cookies.
@@ -84,3 +85,4 @@ Contratos:
 | 2026-12-01 | Fronteras | `lint-imports` en local | Sin CI todavía |
 | 2026-12-03 | Proveedor de IA | Pendiente de decisión (TBD) | Sin stack de IA fijado; LangChain y LangGraph quedan en `infrastructure/ai/` |
 | 2026-12-03 | `criteria.yaml` | `company_trust_signals` solo en la raíz del fichero | Una sola lista para preferencias y reglas |
+| 2026-12-04 | Stack de IA | Mem0, Qdrant y SQLite previstos, no implementados | Sin persistencia ni memoria fijadas en esta entrega |

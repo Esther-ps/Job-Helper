@@ -44,6 +44,7 @@ class PageDriver:
         brake: RunBrake,
         pause: Callable[[], float],
     ) -> None:
+        brake.require_active()
         page = self._ensure_page()
         try:
             if self._goto_impl is not None:
@@ -63,7 +64,15 @@ class PageDriver:
         self._sleeper(pause())
         current_url = getattr(page, "url", url)
         title_attr = getattr(page, "title", None)
-        title = title_attr() if callable(title_attr) else ""
+        if callable(title_attr):
+            try:
+                title = title_attr()
+            except Exception as cause:
+                raise BrowserSessionError(
+                    message="No se pudo leer el título de la página.",
+                ) from cause
+        else:
+            title = ""
         brake.observe(url=current_url, title=title)
 
     def html(self) -> str:
