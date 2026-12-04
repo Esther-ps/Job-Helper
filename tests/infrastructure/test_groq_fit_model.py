@@ -184,7 +184,7 @@ def test_explain_uses_json_schema_without_score(example_criteria) -> None:
 
     kwargs = client.chat.completions.create.call_args.kwargs
     assert kwargs["model"] == "llama-test"
-    assert kwargs["temperature"] == 0.2
+    assert kwargs["temperature"] == 0
     response_format = kwargs["response_format"]
     assert response_format["type"] == "json_schema"
     schema = response_format["json_schema"]["schema"]
@@ -236,11 +236,11 @@ def test_init_requires_groq_env_when_not_passed(
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("GROQ_MODEL", raising=False)
 
-    with pytest.raises(ValueError, match="GROQ_API_KEY"):
+    with pytest.raises(ValueError, match="clave del proveedor Groq"):
         GroqFitExplainer(client=MagicMock())
 
     monkeypatch.setenv("GROQ_API_KEY", "k")
-    with pytest.raises(ValueError, match="GROQ_MODEL"):
+    with pytest.raises(ValueError, match="modelo Groq"):
         GroqFitExplainer(client=MagicMock())
 
 

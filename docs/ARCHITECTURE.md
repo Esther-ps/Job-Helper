@@ -24,7 +24,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 ## Recorte v1 (producto)
 
 - Lista diaria de 0–5 ofertas; límites y exclusiones en `criteria.yaml` local.
-- La puntuación 0–100 la calcula `score_offer` en dominio. Groq (`GroqFitExplainer` en `infrastructure/ai/`) solo explica, y es opcional. Mem0 local (`Mem0OfferMemory`) vive en la misma carpeta: embeddings FastEmbed, Qdrant embebido en `data/mem0-qdrant` e historial `data/mem0-history.db`. SQLite de puntuaciones (`SqliteOfferScoreStore`) vive en `infrastructure/storage/` y es el estado operativo. LangChain y LangGraph solo en `infrastructure/ai/` cuando se añadan. El contrato import-linter que nombra `langchain_ollama` es una valla de frontera, no un proveedor del producto. Qdrant como buscador del producto no está implementado.
+- La puntuación 0–100 la calcula `score_offer` en dominio, con puntuación por dimensión. `stack_fit` usa `parse_stack_technologies` (sección Stack del perfil). Groq (`GroqFitExplainer` en `infrastructure/ai/`) solo explica, y es opcional; las explicaciones se validan antes de persistir. Mem0 local (`Mem0OfferMemory`) vive en `infrastructure/ai/`: embeddings FastEmbed, Qdrant en `data/mem0-qdrant`, historial `data/mem0-history.db`, caché Hugging Face en `data/huggingface`, telemetría desactivada. SQLite (`SqliteOfferScoreStore`) en `infrastructure/storage/` es la única fuente de ids ya procesados. LangChain y LangGraph solo en `infrastructure/ai/` cuando se añadan. El contrato import-linter que nombra `langchain_ollama` es una valla de frontera, no un proveedor del producto. Qdrant como buscador del producto no está implementado.
 - `fit_threshold` va de 0 a 100; el cupo se comprueba antes de navegar y se consume solo tras el éxito.
 
 ## Operaciones relevantes
@@ -46,8 +46,9 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Importación desde fichero | `infrastructure/storage/file_offer_source.py` |
 | Cargar perfil (`load_profile`) | `infrastructure/storage/profile.py` |
 | Puntuar una oferta (`score_offer`) | `domain/offer_scoring.py` |
-| Puntuar ofertas (`score_offers`) | `application/offer_scoring.py`. Calcula con `score_offer`; `fit_explainer` opcional (`explain`). Une `score_store.seen_ids()` y `offer_memory.known_ids()`. `composition.build_app` no cablea el flujo. |
-| Encaje de oferta (`OfferFit`) | `domain/offer_fit.py` |
+| Puntuar ofertas (`score_offers`) | `application/offer_scoring.py`. Calcula con `score_offer`; `fit_explainer` opcional (`explain` + `sanitize_fit_explanation`). Omite ids solo de `score_store.seen_ids()`. `composition.build_app` no cablea el flujo. |
+| Stack del perfil (`parse_stack_technologies`) | `domain/profile_stack.py` |
+| Encaje de oferta (`OfferFit`) | `domain/offer_fit.py` (incluye `OfferDimensionScores`) |
 | Puerto `FitExplainer` (`explain`) | `application/fit_explainer.py` |
 | Puerto `OfferScoreStore` | `application/offer_score_store.py` |
 | Puerto `OfferMemory` | `application/offer_memory.py` |
@@ -69,7 +70,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 - Entrega de dominio: excepciones Python (`DomainError` en `job_helper.shared.errors`; reexportadas en `job_helper.domain`).
 - Modelos de valor: Pydantic con `DomainModel` (`frozen=True`, `extra="forbid"`) en `domain/model.py`; `VolumeBudget` es inmutable y devuelve copias al consumir cupo. `ensure_search_available` y `ensure_offer_available` comprueban el cupo antes de navegar; `consume_search` y `consume_offer_opened` lo consumen solo tras el éxito. `ExecutionLimits.fit_threshold` va de 0 a 100.
 - Carga de criterios: `load_criteria` en `infrastructure/storage/criteria.py`; fallos con `CriteriaLoadError`. Carga de perfil: `load_profile` en `infrastructure/storage/profile.py`; fallos con `ProfileLoadError` (`profile.load`). `ExecutionLimits` exige valores no negativos y rechaza `max_searches`, `max_offers_opened` y `max_profiles_visited` por encima de los topes duros 3/30/3 (no recorta en silencio). Cada búsqueda admite varias `modalities`; `primary_modality` en preferencias orienta la puntuación y no filtra ofertas en `find_exclusion`.
-- Puntuación: `score_offer` en dominio, sin red. `OfferFit` valida el rango 0–100 (`offer_fit.invalid`). `score_offers` asigna `seen` o `discarded` según `fit_threshold`, persiste en SQLite y filtra. Fallo o ausencia de Groq: textos vacíos; la valoración sigue. Fallo técnico de SQLite: `OfferScoreStoreError` (aplicación). Fallo de `remember` en Mem0: se ignora.
+- Puntuación: `score_offer` en dominio, sin red. `OfferFit` valida el rango 0–100 (`offer_fit.invalid`) y las dimensiones. `score_offers` asigna `seen` o `discarded` según `fit_threshold`, persiste en SQLite y filtra. Fallo o ausencia de Groq, o explicación inválida: textos vacíos; la valoración sigue. Fallo técnico de SQLite: `OfferScoreStoreError` (aplicación), sin secretos ni perfil en el mensaje. Fallo de `remember` en Mem0: se ignora.
 - Sesión de navegador: `BrowserSessionError` en `application/browser_session.py`; `PortLeaseError` en `infrastructure/browser/port_lease.py` (el adaptador lo convierte). `connect()` libera recursos con `close()` si falla la conexión o la política de sesión.
 - Política de sesión: `decide_session` exige cookie `li_at` con valor no vacío y sin caducar cuando recibe el listado completo de cookies.
 - Freno: `RunBlockedError`, `RiskDetectedError` y `RunPersistenceError` en `application/run_brake.py` (no entran en el catálogo de dominio).

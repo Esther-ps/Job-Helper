@@ -36,6 +36,7 @@ class Mem0OfferMemory:
             return
         base = Path(data_dir)
         base.mkdir(parents=True, exist_ok=True)
+        _pin_local_persistence_env(base)
         config = _build_mem0_config(
             base,
             groq_api_key=groq_api_key or os.environ.get("GROQ_API_KEY", ""),
@@ -91,6 +92,13 @@ def open_offer_memory(
         )
     except Exception:
         return NullOfferMemory()
+
+
+def _pin_local_persistence_env(data_dir: Path) -> None:
+    os.environ.setdefault("MEM0_TELEMETRY", "False")
+    hf_home = data_dir / "huggingface"
+    hf_home.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("HF_HOME", str(hf_home))
 
 
 def _build_mem0_config(

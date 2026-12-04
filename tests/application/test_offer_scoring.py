@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.uniform_dimension_scores import uniform_dimension_scores
+
 from job_helper.application.fit_explainer import FitExplanation
 from job_helper.application.offer_score_store import OfferScoreRecord
 from job_helper.application.offer_scoring import score_offers
@@ -68,7 +70,16 @@ def _criteria(*, fit_threshold: int = 70) -> Criteria:
     )
 
 
-_PROFILE_GOOD = "Python mid remoto"
+_PROFILE_GOOD = """## Stack
+
+### Dominado
+
+Python
+
+## Experiencia
+
+mid remoto
+"""
 
 
 def _card(
@@ -143,6 +154,7 @@ class FakeOfferScoreStore:
             linkedin_id=fit.offer.linkedin_id,
             status=fit.status,
             score=fit.score,
+            dimension_scores=fit.dimension_scores,
             explanation=fit.explanation,
             strengths=fit.strengths,
             unmet_requirements=fit.unmet_requirements,
@@ -209,7 +221,7 @@ def test_score_offers_returns_score_explanation_strengths_and_gaps() -> None:
     fit = result[0]
     expected_score = score_offer(
         offer, criteria=_criteria(), profile_text=_PROFILE_GOOD
-    )
+    ).total
     assert fit.score == expected_score
     assert 0 <= fit.score <= 100
     assert fit.explanation
@@ -290,8 +302,9 @@ def test_scoring_continues_without_explainer() -> None:
 
     assert len(result) == 1
     fit = result[0]
-    assert fit.score == score_offer(
-        offer, criteria=_criteria(), profile_text=_PROFILE_GOOD
+    assert (
+        fit.score
+        == score_offer(offer, criteria=_criteria(), profile_text=_PROFILE_GOOD).total
     )
     assert fit.explanation == ""
     assert fit.strengths == ()
@@ -314,8 +327,9 @@ def test_explainer_error_still_persists_score() -> None:
 
     assert len(result) == 1
     fit = result[0]
-    assert fit.score == score_offer(
-        offer, criteria=_criteria(), profile_text=_PROFILE_GOOD
+    assert (
+        fit.score
+        == score_offer(offer, criteria=_criteria(), profile_text=_PROFILE_GOOD).total
     )
     assert fit.explanation == ""
     assert fit.strengths == ()
@@ -357,12 +371,76 @@ def test_empty_offers_does_not_call_explainer() -> None:
     assert explainer.calls == []
 
 
+def test_memory_known_ids_do_not_skip_scoring() -> None:
+    """Solo SQLite decide qué ofertas ya se procesaron."""
+    offer = _card("mem-only-known")
+    store = FakeOfferScoreStore()
+    memory = FakeOfferMemory(known=frozenset({"mem-only-known"}))
+    explainer = FakeFitExplainer()
+
+    result = _run(
+        offers=(offer,),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
+    )
+
+    assert len(result) == 1
+    assert store.put_calls == ["mem-only-known"]
+    assert explainer.calls == [("mem-only-known", result[0].score)]
+
+
+def test_explanation_with_secret_is_not_persisted() -> None:
+    offer = _card("secret-leak")
+    explainer = FakeFitExplainer(
+        explanation="Clave filtrada gsk_abcdefghijklmnopqrstuvwxyz",
+        strengths=("ok",),
+        unmet=(),
+    )
+    store = FakeOfferScoreStore()
+    memory = FakeOfferMemory()
+
+    result = _run(
+        offers=(offer,),
+        fit_explainer=explainer,
+        score_store=store,
+        offer_memory=memory,
+    )
+
+    assert len(result) == 1
+    assert result[0].explanation == ""
+    assert result[0].strengths == ()
+    record = store.get("secret-leak")
+    assert record is not None
+    assert record.explanation == ""
+
+
+def test_dimension_scores_attached_to_fit() -> None:
+    offer = _card("dims")
+    store = FakeOfferScoreStore()
+    memory = FakeOfferMemory()
+
+    result = _run(
+        offers=(offer,),
+        fit_explainer=None,
+        score_store=store,
+        offer_memory=memory,
+    )
+
+    breakdown = score_offer(offer, criteria=_criteria(), profile_text=_PROFILE_GOOD)
+    assert result[0].dimension_scores == breakdown.dimensions
+    record = store.get("dims")
+    assert record is not None
+    assert record.dimension_scores == breakdown.dimensions
+
+
 def test_already_persisted_id_skips_explainer() -> None:
     offer = _card("known")
     store = FakeOfferScoreStore()
     prior = build_offer_fit(
         offer=offer,
         score=60,
+        dimension_scores=uniform_dimension_scores(),
         explanation="pasada anterior",
         strengths=(),
         unmet_requirements=(),
@@ -393,11 +471,16 @@ def test_score_offers_filters_and_sorts_by_threshold() -> None:
             seniority="director",
             description="Otro stack.",
         ),
-        _card("high", description="Stack Python mid remoto."),
+        _card(
+            "high",
+            description="Stack Python mid remoto.",
+            salary_annual_eur=50_000,
+        ),
         _card(
             "mid",
             description="Stack Python.",
             seniority="mid",
+            salary_annual_eur=36_000,
         ),
     )
     explainer = FakeFitExplainer()
@@ -408,7 +491,7 @@ def test_score_offers_filters_and_sorts_by_threshold() -> None:
     scores = {
         offer.linkedin_id: score_offer(
             offer, criteria=criteria, profile_text=_PROFILE_GOOD
-        )
+        ).total
         for offer in offers
     }
     assert scores["low"] < criteria.limits.fit_threshold

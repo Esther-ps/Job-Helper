@@ -8,13 +8,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from job_helper.application.offer_score_store import OfferScoreRecord
-from job_helper.domain.offer_fit import OfferFit, OfferScoreStatus
+from job_helper.domain.offer_fit import OfferDimensionScores, OfferFit, OfferScoreStatus
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS offer_scores (
     linkedin_id TEXT PRIMARY KEY,
     status TEXT NOT NULL,
     score INTEGER NOT NULL,
+    dimension_scores TEXT NOT NULL,
     explanation TEXT NOT NULL,
     strengths TEXT NOT NULL,
     unmet_requirements TEXT NOT NULL,
@@ -31,12 +32,14 @@ class SqliteOfferScoreStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
+            _ensure_dimension_scores_column(conn)
 
     def get(self, linkedin_id: str) -> OfferScoreRecord | None:
         with self._connect() as conn:
             row = conn.execute(
                 """
-                SELECT status, score, explanation, strengths, unmet_requirements
+                SELECT status, score, dimension_scores, explanation,
+                       strengths, unmet_requirements
                 FROM offer_scores
                 WHERE linkedin_id = ?
                 """,
@@ -44,11 +47,19 @@ class SqliteOfferScoreStore:
             ).fetchone()
         if row is None:
             return None
-        status_raw, score, explanation, strengths_raw, unmet_raw = row
+        (
+            status_raw,
+            score,
+            dimension_raw,
+            explanation,
+            strengths_raw,
+            unmet_raw,
+        ) = row
         return OfferScoreRecord(
             linkedin_id=linkedin_id,
             status=OfferScoreStatus(status_raw),
             score=score,
+            dimension_scores=_decode_dimension_scores(dimension_raw),
             explanation=explanation,
             strengths=tuple(json.loads(strengths_raw)),
             unmet_requirements=tuple(json.loads(unmet_raw)),
@@ -56,6 +67,10 @@ class SqliteOfferScoreStore:
 
     def put(self, fit: OfferFit) -> None:
         updated_at = _iso_utc(datetime.now(timezone.utc))
+        dimension_blob = json.dumps(
+            fit.dimension_scores.model_dump(),
+            ensure_ascii=False,
+        )
         with self._connect() as conn:
             conn.execute(
                 """
@@ -63,14 +78,16 @@ class SqliteOfferScoreStore:
                     linkedin_id,
                     status,
                     score,
+                    dimension_scores,
                     explanation,
                     strengths,
                     unmet_requirements,
                     updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(linkedin_id) DO UPDATE SET
                     status = excluded.status,
                     score = excluded.score,
+                    dimension_scores = excluded.dimension_scores,
                     explanation = excluded.explanation,
                     strengths = excluded.strengths,
                     unmet_requirements = excluded.unmet_requirements,
@@ -80,6 +97,7 @@ class SqliteOfferScoreStore:
                     fit.offer.linkedin_id,
                     fit.status.value,
                     fit.score,
+                    dimension_blob,
                     fit.explanation,
                     json.dumps(list(fit.strengths), ensure_ascii=False),
                     json.dumps(list(fit.unmet_requirements), ensure_ascii=False),
@@ -94,6 +112,35 @@ class SqliteOfferScoreStore:
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path)
+
+
+def _ensure_dimension_scores_column(conn: sqlite3.Connection) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(offer_scores)")}
+    if "dimension_scores" in columns:
+        return
+    conn.execute(
+        """
+        ALTER TABLE offer_scores
+        ADD COLUMN dimension_scores TEXT NOT NULL DEFAULT '{}'
+        """
+    )
+
+
+def _decode_dimension_scores(raw: str) -> OfferDimensionScores:
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        data = {}
+    if not isinstance(data, dict) or not data:
+        return OfferDimensionScores(
+            stack_fit=0,
+            seniority=0,
+            modality_and_location=0,
+            salary=0,
+            company_trust=0,
+            company_size=0,
+        )
+    return OfferDimensionScores.model_validate(data)
 
 
 def _iso_utc(value: datetime) -> str:

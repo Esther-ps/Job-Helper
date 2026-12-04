@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from tests.uniform_dimension_scores import uniform_dimension_scores
 
 from job_helper.domain.job_offer import JobOffer, WorkModality
 from job_helper.domain.offer_fit import (
@@ -36,6 +37,7 @@ def _fit(offer: JobOffer, score: int, *, fit_threshold: int = 70):
     return build_offer_fit(
         offer=offer,
         score=score,
+        dimension_scores=uniform_dimension_scores(),
         explanation="Encaje razonable",
         strengths=("Python",),
         unmet_requirements=("kubernetes",),
@@ -73,6 +75,7 @@ def test_score_out_of_range_is_domain_error() -> None:
         build_offer_fit(
             offer=_offer("x"),
             score=150,
+            dimension_scores=uniform_dimension_scores(),
             explanation="x",
             strengths=(),
             unmet_requirements=(),

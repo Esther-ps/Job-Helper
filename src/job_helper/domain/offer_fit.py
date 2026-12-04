@@ -14,9 +14,21 @@ class OfferScoreStatus(StrEnum):
     DISCARDED = "discarded"
 
 
+class OfferDimensionScores(DomainModel):
+    """Puntuación 0–100 de cada dimensión de la rúbrica."""
+
+    stack_fit: int
+    seniority: int
+    modality_and_location: int
+    salary: int
+    company_trust: int
+    company_size: int
+
+
 class OfferFit(DomainModel):
     offer: JobOffer
     score: int
+    dimension_scores: OfferDimensionScores
     explanation: str
     strengths: tuple[str, ...]
     unmet_requirements: tuple[str, ...]
@@ -29,6 +41,12 @@ def validate_fit_score(score: int) -> None:
         fail("offer_fit", "invalid")
 
 
+def validate_dimension_scores(dimensions: OfferDimensionScores) -> None:
+    for value in dimensions.model_dump().values():
+        if not isinstance(value, int) or value < 0 or value > 100:
+            fail("offer_fit", "invalid")
+
+
 def resolve_offer_score_status(score: int, *, fit_threshold: int) -> OfferScoreStatus:
     if score < fit_threshold:
         return OfferScoreStatus.DISCARDED
@@ -39,6 +57,7 @@ def build_offer_fit(
     *,
     offer: JobOffer,
     score: int,
+    dimension_scores: OfferDimensionScores,
     explanation: str,
     strengths: tuple[str, ...],
     unmet_requirements: tuple[str, ...],
@@ -46,9 +65,11 @@ def build_offer_fit(
 ) -> OfferFit:
     """Construye un ``OfferFit`` validando la puntuación y asignando el estado."""
     validate_fit_score(score)
+    validate_dimension_scores(dimension_scores)
     return OfferFit(
         offer=offer,
         score=score,
+        dimension_scores=dimension_scores,
         explanation=explanation,
         strengths=strengths,
         unmet_requirements=unmet_requirements,

@@ -6,6 +6,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from tests.uniform_dimension_scores import uniform_dimension_scores
 
 from job_helper.application.offer_score_store import OfferScoreRecord
 from job_helper.application.offer_scoring import OfferScoreStoreError, score_offers
@@ -97,6 +98,7 @@ def _fit(offer: JobOffer, *, score: int = 80) -> OfferFit:
     return build_offer_fit(
         offer=offer,
         score=score,
+        dimension_scores=uniform_dimension_scores(),
         explanation="Encaje razonable sin datos de contacto.",
         strengths=("Python",),
         unmet_requirements=("kubernetes",),
@@ -135,6 +137,7 @@ def test_sqlite_round_trip_put_get_and_seen_ids(tmp_path: Path) -> None:
         linkedin_id="job-round-trip",
         status=OfferScoreStatus.SEEN,
         score=80,
+        dimension_scores=uniform_dimension_scores(),
         explanation="Encaje razonable sin datos de contacto.",
         strengths=("Python",),
         unmet_requirements=("kubernetes",),
@@ -151,6 +154,7 @@ def test_sqlite_upsert_replaces_previous_score(tmp_path: Path) -> None:
     updated = build_offer_fit(
         offer=offer,
         score=88,
+        dimension_scores=uniform_dimension_scores(stack_fit=95),
         explanation="Mejor encaje tras segunda pasada.",
         strengths=("Python", "FastAPI"),
         unmet_requirements=(),
@@ -163,6 +167,7 @@ def test_sqlite_upsert_replaces_previous_score(tmp_path: Path) -> None:
     assert record.score == 88
     assert record.explanation == "Mejor encaje tras segunda pasada."
     assert record.strengths == ("Python", "FastAPI")
+    assert record.dimension_scores.stack_fit == 95
     assert store.seen_ids() == frozenset({"job-upsert"})
 
 

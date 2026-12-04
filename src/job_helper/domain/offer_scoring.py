@@ -4,8 +4,21 @@ from __future__ import annotations
 
 from job_helper.domain.criteria import Criteria, Preferences, ScoringRules
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.offer_fit import validate_fit_score
-from job_helper.domain.text_matching import contains_whole_phrase, unique_tokens
+from job_helper.domain.offer_fit import OfferDimensionScores, validate_fit_score
+from job_helper.domain.profile_stack import parse_stack_technologies
+from job_helper.domain.text_matching import contains_whole_phrase
+
+_LEARNING_STACK_WEIGHT = 50
+
+
+class OfferScoreBreakdown:
+    """Resultado del cálculo determinista: total y dimensiones."""
+
+    __slots__ = ("total", "dimensions")
+
+    def __init__(self, *, total: int, dimensions: OfferDimensionScores) -> None:
+        self.total = total
+        self.dimensions = dimensions
 
 
 def score_offer(
@@ -13,19 +26,21 @@ def score_offer(
     *,
     criteria: Criteria,
     profile_text: str,
-) -> int:
+) -> OfferScoreBreakdown:
     """Devuelve la puntuación 0–100 de encaje según la rúbrica de ``criteria``."""
     rubric = criteria.rubric
     preferences = criteria.preferences
     rules = criteria.rules
 
-    dimensions = (
-        dimension_stack_fit(offer, profile_text=profile_text),
-        dimension_seniority(offer, profile_text=profile_text),
-        dimension_modality_and_location(offer, preferences=preferences),
-        dimension_salary(offer, preferences=preferences, rules=rules),
-        dimension_company_trust(),
-        dimension_company_size(),
+    dimensions = OfferDimensionScores(
+        stack_fit=dimension_stack_fit(offer, profile_text=profile_text),
+        seniority=dimension_seniority(offer, profile_text=profile_text),
+        modality_and_location=dimension_modality_and_location(
+            offer, preferences=preferences
+        ),
+        salary=dimension_salary(offer, preferences=preferences, rules=rules),
+        company_trust=dimension_company_trust(),
+        company_size=dimension_company_size(),
     )
     weights = (
         rubric.stack_fit,
@@ -35,13 +50,21 @@ def score_offer(
         rubric.company_trust,
         rubric.company_size,
     )
+    values = (
+        dimensions.stack_fit,
+        dimensions.seniority,
+        dimensions.modality_and_location,
+        dimensions.salary,
+        dimensions.company_trust,
+        dimensions.company_size,
+    )
     weighted_sum = sum(
-        weight * value for weight, value in zip(weights, dimensions, strict=True)
+        weight * value for weight, value in zip(weights, values, strict=True)
     )
     total = (weighted_sum + 50) // 100
     score = max(0, min(100, total))
     validate_fit_score(score)
-    return score
+    return OfferScoreBreakdown(total=score, dimensions=dimensions)
 
 
 def dimension_salary(
@@ -87,12 +110,30 @@ def dimension_seniority(offer: JobOffer, *, profile_text: str) -> int:
 
 
 def dimension_stack_fit(offer: JobOffer, *, profile_text: str) -> int:
-    tokens = unique_tokens(profile_text)
-    if not tokens:
+    stack = parse_stack_technologies(profile_text)
+    if not stack.mastered and not stack.learning:
         return 100
     haystack = f"{offer.title}\n{offer.description}"
-    hits = sum(1 for token in tokens if contains_whole_phrase(haystack, token))
-    return (100 * hits) // len(tokens)
+    if stack.mastered:
+        mastered_hits = sum(
+            1 for phrase in stack.mastered if contains_whole_phrase(haystack, phrase)
+        )
+        score = (100 * mastered_hits) // len(stack.mastered)
+    elif stack.learning:
+        learning_hits = sum(
+            1 for phrase in stack.learning if contains_whole_phrase(haystack, phrase)
+        )
+        return (_LEARNING_STACK_WEIGHT * learning_hits) // len(stack.learning)
+    else:
+        score = 100
+    if stack.learning and stack.mastered:
+        learning_hits = sum(
+            1 for phrase in stack.learning if contains_whole_phrase(haystack, phrase)
+        )
+        if learning_hits:
+            bonus = (_LEARNING_STACK_WEIGHT * learning_hits) // len(stack.learning)
+            score = min(100, score + bonus)
+    return score
 
 
 def dimension_company_trust() -> int:

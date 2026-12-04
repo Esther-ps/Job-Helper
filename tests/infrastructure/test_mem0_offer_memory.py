@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -25,6 +26,7 @@ from job_helper.domain.offer_scoring import score_offer
 from job_helper.infrastructure.ai.mem0_offer_memory import (
     Mem0OfferMemory,
     _build_mem0_config,
+    _pin_local_persistence_env,
     open_offer_memory,
 )
 from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
@@ -37,11 +39,24 @@ _MEM0_CREDENTIALS_ERROR = (
 )
 
 
+def test_pin_local_persistence_disables_telemetry_and_pins_hf_home(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MEM0_TELEMETRY", raising=False)
+    monkeypatch.delenv("HF_HOME", raising=False)
+    _pin_local_persistence_env(tmp_path)
+    assert os.environ["MEM0_TELEMETRY"] == "False"
+    assert Path(os.environ["HF_HOME"]) == tmp_path / "huggingface"
+
+
 def test_build_mem0_config_uses_fastembed_without_groq_llm(tmp_path: Path) -> None:
     config = _build_mem0_config(tmp_path, groq_api_key="", groq_model="")
 
     assert config["embedder"]["provider"] == "fastembed"
     assert "llm" not in config
+    assert config["vector_store"]["config"]["path"] == str(tmp_path / "mem0-qdrant")
+    assert config["history_db_path"] == str(tmp_path / "mem0-history.db")
 
 
 def test_build_mem0_config_adds_groq_llm_only_when_both_set(tmp_path: Path) -> None:
@@ -189,8 +204,9 @@ def test_scoring_persists_when_mem0_constructor_fails(
     )
 
     assert len(result) == 1
-    assert result[0].score == score_offer(
-        offer, criteria=criteria, profile_text=profile_text
+    assert (
+        result[0].score
+        == score_offer(offer, criteria=criteria, profile_text=profile_text).total
     )
     record = score_store.get("mem0-down")
     assert record is not None

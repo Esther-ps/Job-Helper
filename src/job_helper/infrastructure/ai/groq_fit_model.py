@@ -65,11 +65,11 @@ class GroqFitExplainer:
     ) -> None:
         resolved_key = api_key or os.environ.get("GROQ_API_KEY")
         if not resolved_key:
-            msg = "Falta la variable de entorno GROQ_API_KEY."
+            msg = "Falta la clave del proveedor Groq en el entorno."
             raise ValueError(msg)
         resolved_model = model or os.environ.get("GROQ_MODEL")
         if not resolved_model:
-            msg = "Falta la variable de entorno GROQ_MODEL."
+            msg = "Falta el modelo Groq en el entorno."
             raise ValueError(msg)
         self._model = resolved_model
         self._client = client if client is not None else Groq(api_key=resolved_key)
@@ -103,7 +103,7 @@ class GroqFitExplainer:
                 "type": "json_schema",
                 "json_schema": _RESPONSE_SCHEMA,
             },
-            temperature=0.2,
+            temperature=0,
         )
         raw_content = completion.choices[0].message.content
         if not raw_content:

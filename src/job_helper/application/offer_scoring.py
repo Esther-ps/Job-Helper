@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from job_helper.application.fit_explainer import FitExplainer
+from job_helper.application.fit_explanation_sanitizer import sanitize_fit_explanation
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
 from job_helper.domain.criteria import Criteria
@@ -58,10 +59,6 @@ def score_offers(
 ) -> tuple[OfferFit, ...]:
     """Puntúa con reglas de dominio, persiste y devuelve las que pasan el umbral."""
     known = score_store.seen_ids()
-    try:
-        known = known | offer_memory.known_ids()
-    except Exception:
-        pass
     pending = tuple(offer for offer in offers if offer.linkedin_id not in known)
 
     if not pending:
@@ -71,7 +68,7 @@ def score_offers(
     fit_threshold = criteria.limits.fit_threshold
 
     for offer in pending:
-        domain_score = score_offer(
+        breakdown = score_offer(
             offer,
             criteria=criteria,
             profile_text=profile_text,
@@ -80,13 +77,14 @@ def score_offers(
             offer,
             criteria=criteria,
             profile_text=profile_text,
-            domain_score=domain_score,
+            domain_score=breakdown.total,
             fit_explainer=fit_explainer,
         )
 
         fit = build_offer_fit(
             offer=offer,
-            score=domain_score,
+            score=breakdown.total,
+            dimension_scores=breakdown.dimensions,
             explanation=explanation,
             strengths=strengths,
             unmet_requirements=unmet,
@@ -137,8 +135,9 @@ def _explain_offer(
         raise
     except Exception:
         return "", (), ()
+    safe = sanitize_fit_explanation(explained)
     return (
-        explained.explanation,
-        explained.strengths,
-        explained.unmet_requirements,
+        safe.explanation,
+        safe.strengths,
+        safe.unmet_requirements,
     )

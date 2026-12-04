@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Protocol, runtime_checkable
 
 from job_helper.domain.model import DomainModel
-from job_helper.domain.offer_fit import OfferFit, OfferScoreStatus
+from job_helper.domain.offer_fit import OfferDimensionScores, OfferFit, OfferScoreStatus
 
 
 class OfferScoreRecord(DomainModel):
     linkedin_id: str
     status: OfferScoreStatus
     score: int
+    dimension_scores: OfferDimensionScores
     explanation: str
     strengths: tuple[str, ...]
     unmet_requirements: tuple[str, ...]

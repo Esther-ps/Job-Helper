@@ -49,8 +49,8 @@ def test_same_inputs_same_score(example_criteria: Criteria) -> None:
     first = score_offer(offer, criteria=example_criteria, profile_text=profile)
     second = score_offer(offer, criteria=example_criteria, profile_text=profile)
 
-    assert first == second
-    assert 0 <= first <= 100
+    assert first.total == second.total
+    assert 0 <= first.total <= 100
 
 
 def test_missing_salary_size_trust_score_full(example_criteria: Criteria) -> None:
@@ -91,7 +91,7 @@ def test_missing_salary_size_trust_score_full(example_criteria: Criteria) -> Non
         criteria=example_criteria,
         profile_text="Python mid",
     )
-    assert without_dimensions_penalty >= with_low_salary
+    assert without_dimensions_penalty.total >= with_low_salary.total
 
 
 def test_dimension_modality_unknown_does_not_penalize(
@@ -112,6 +112,45 @@ def test_dimension_seniority_empty_scores_full(example_criteria: Criteria) -> No
 def test_dimension_stack_fit_empty_profile_scores_full() -> None:
     offer = _offer("stack")
     assert dimension_stack_fit(offer, profile_text="   ") == 100
+
+
+def test_dimension_stack_fit_mastered_vs_learning() -> None:
+    offer_python = _offer("py", description="APIs con Python y Django.")
+    offer_go = _offer("go", description="Servicios en Go.")
+    profile = """## Stack
+
+### Dominado
+
+Python
+
+### En aprendizaje
+
+Go
+"""
+    assert dimension_stack_fit(offer_python, profile_text=profile) == 100
+    assert dimension_stack_fit(offer_go, profile_text=profile) == 50
+    assert (
+        dimension_stack_fit(
+            _offer("none", description="Java solamente."),
+            profile_text=profile,
+        )
+        == 0
+    )
+
+
+def test_dimension_stack_fit_ignores_words_outside_stack_section() -> None:
+    offer = _offer("py", description="Python backend.")
+    profile = """## Resumen
+
+Python es mi lenguaje principal.
+
+## Stack
+
+### Dominado
+
+PostgreSQL
+"""
+    assert dimension_stack_fit(offer, profile_text=profile) == 0
 
 
 @pytest.mark.parametrize(
