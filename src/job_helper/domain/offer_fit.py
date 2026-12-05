@@ -8,6 +8,8 @@ from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.model import DomainModel
 from job_helper.shared.errors import fail
 
+DAILY_SELECTION_MAX = 5
+
 
 class OfferScoreStatus(StrEnum):
     SEEN = "seen"
@@ -110,3 +112,14 @@ def sort_by_score_desc(fits: tuple[OfferFit, ...]) -> tuple[OfferFit, ...]:
             key=lambda fit: (-fit.score, fit.offer.linkedin_id),
         )
     )
+
+
+def limit_daily_selection(
+    fits: tuple[OfferFit, ...],
+    *,
+    max_count: int = DAILY_SELECTION_MAX,
+) -> tuple[OfferFit, ...]:
+    """Recorta la selección diaria sin rellenar por debajo del umbral."""
+    if max_count <= 0:
+        return ()
+    return fits[:max_count]

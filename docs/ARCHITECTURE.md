@@ -7,12 +7,12 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `notebooks/*.ipynb` | Interfaz Jupyter prevista; solo llama a `composition.py` |
-| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `OfferSource`, `FitExplainer`, `OfferScoreStore`, `OfferMemory`; `RunBrake`, `build_run_brake`, `collect_offers`, `score_offers`. El llamador de `collect_offers` pasa `seen_ids=score_store.seen_ids()`. `score_offers` no llama a `collect_offers`. Caso de uso previsto: `ProfileSummarizer` |
+| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `OfferSource`, `FitExplainer`, `OfferScoreStore`, `OfferMemory`; `RunBrake`, `build_run_brake`, `collect_offers`, `score_offers`, `run_daily_offer_selection`. El flujo diario pasa `seen_ids=score_store.seen_ids()` a `collect_offers` y luego llama a `score_offers` |
 | Dominio | `src/job_helper/domain/**` | `JobOffer`, `OfferFit`, `score_offer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `build_linkedin_search_url`, `human_pacer`, `session_policy`, `risk_signal` |
 | Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `profile`, `run_block`, `run_log`, `file_offer_source`, `offer_score_sqlite`. `ai/`: `GroqFitExplainer`, `Mem0OfferMemory` (FastEmbed); LangChain y LangGraph previstos |
 | Shared | `src/job_helper/shared/**` | Catálogo de errores transversal |
 | Platform | — | Playwright como dependencia; no es código fuente |
-| Raíz de composición | `src/job_helper/composition.py` | Marcador; esta entrega no cablea `collect_offers` ni `score_offers` |
+| Raíz de composición | `src/job_helper/composition.py` | `build_app`, `JobHelperApp.run_daily_selection`; LinkedIn (`ChromeSession` + `linkedin_offer_source`) o ficheros (`file_offer_source`); Groq y Mem0 opcionales vía `open_fit_explainer` y `open_offer_memory` |
 | Pruebas | `tests/**` | `tests/domain/`, `tests/application/`, `tests/infrastructure/`; dobles de `FitExplainer` y `OfferMemory` sin red |
 | Plantillas locales | `profile.example.md`, `criteria.example.yaml` | Raíz, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
 
@@ -40,13 +40,14 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Bloquear ejecución (fichero en `data/`) | `application/run_blocker.py`, `infrastructure/storage/run_block.py` |
 | Registrar ejecución (JSONL en `data/`) | `application/run_log_writer.py`, `infrastructure/storage/run_log.py` |
 | Listar tarjetas y abrir ficha (`OfferSource`) | `application/offer_source.py`, `application/offer_collection.py` |
-| Recoger ofertas (`collect_offers`) | `application/offer_collection.py`. El llamador pasa `seen_ids=score_store.seen_ids()`. `score_offers` no llama a `collect_offers`. `composition.build_app` no cablea el flujo. |
+| Recoger ofertas (`collect_offers`) | `application/offer_collection.py`. `run_daily_offer_selection` pasa `seen_ids=score_store.seen_ids()`. |
+| Selección diaria (`run_daily_offer_selection`) | `application/daily_offer_selection.py`. Orquesta bloqueo, recogida, puntuación, tope de cinco ofertas (`limit_daily_selection`) y texto de presentación. |
 | Construir URL de búsqueda | `domain/search_url.py` |
 | Adaptador de LinkedIn | `infrastructure/browser/linkedin_offer_source.py`, `page_driver.py`, `offer_page_parse.py` |
 | Importación desde fichero | `infrastructure/storage/file_offer_source.py` |
 | Cargar perfil (`load_profile`) | `infrastructure/storage/profile.py` |
 | Puntuar una oferta (`score_offer`) | `domain/offer_scoring.py` |
-| Puntuar ofertas (`score_offers`) | `application/offer_scoring.py`. Calcula con `score_offer`; `fit_explainer` opcional (`explain` + `sanitize_fit_explanation`). Omite ids solo de `score_store.seen_ids()`. `composition.build_app` no cablea el flujo. |
+| Puntuar ofertas (`score_offers`) | `application/offer_scoring.py`. Calcula con `score_offer`; `fit_explainer` opcional (`explain` + `sanitize_fit_explanation`). Omite ids solo de `score_store.seen_ids()`. Lo invoca `run_daily_offer_selection`. |
 | Stack del perfil (`parse_stack_technologies`) | `domain/profile_stack.py` |
 | Encaje de oferta (`OfferFit`) | `domain/offer_fit.py` (incluye `OfferDimensionScores`) |
 | Puerto `FitExplainer` (`explain`) | `application/fit_explainer.py` |
@@ -102,3 +103,4 @@ Contratos:
 | 2026-12-04 | Proveedor de IA | Groq | Explicación opcional en `infrastructure/ai/` (`GroqFitExplainer`); no puntúa; `GROQ_API_KEY` y `GROQ_MODEL` en `.env` |
 | 2026-12-04 | Persistencia de puntuaciones | SQLite en `infrastructure/storage/` | Estado operativo: `linkedin_id`, estado, puntuación y motivos; sin descripción ni contacto |
 | 2026-12-04 | Memoria auxiliar | Mem0 local en `infrastructure/ai/` | Mismos hechos que SQLite; FastEmbed `BAAI/bge-small-en-v1.5`; Qdrant servidor Docker (`docker-compose.yml`, `data/qdrant-storage`); historial `data/mem0-history.db`; Qdrant como buscador del producto no implementado |
+| 2026-12-05 | Composición | `composition` cablea adaptadores | `build_app` importa infraestructura; excluida de los contratos import-linter que prohíben Groq/Mem0/Playwright en capas internas |

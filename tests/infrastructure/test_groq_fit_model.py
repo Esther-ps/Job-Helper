@@ -360,6 +360,27 @@ def test_explain_raises_on_invalid_json(example_criteria) -> None:
         )
 
 
+def test_open_fit_explainer_returns_none_without_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
+    assert open_fit_explainer() is None
+
+
+def test_open_fit_explainer_builds_when_env_complete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
+
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    monkeypatch.setenv("GROQ_MODEL", "m")
+    explainer = open_fit_explainer()
+    assert explainer is not None
+
+
 def test_init_requires_groq_env_when_not_passed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -8,7 +8,7 @@ from typing import Any
 
 from groq import Groq
 
-from job_helper.application.fit_explainer import FitExplanation
+from job_helper.application.fit_explainer import FitExplainer, FitExplanation
 from job_helper.domain.criteria import Criteria, ScoringRules
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.sensitive_text import redact_contact_text, redact_offer_mapping
@@ -40,6 +40,7 @@ def _system_prompt(*, rules: ScoringRules) -> str:
         "vacías)."
     )
 
+
 _RESPONSE_SCHEMA: dict[str, Any] = {
     "name": "offer_fit_explanation",
     "strict": True,
@@ -64,6 +65,25 @@ _RESPONSE_SCHEMA: dict[str, Any] = {
         "additionalProperties": False,
     },
 }
+
+
+def open_fit_explainer(
+    *,
+    api_key: str | None = None,
+    model: str | None = None,
+) -> FitExplainer | None:
+    """Devuelve el adaptador Groq si hay clave y modelo; si no, ``None``."""
+    resolved_key = api_key or os.environ.get("GROQ_API_KEY", "").strip()
+    resolved_model = model or os.environ.get("GROQ_MODEL", "").strip()
+    if not resolved_key or not resolved_model:
+        return None
+    try:
+        return GroqFitExplainer(
+            api_key=resolved_key,
+            model=resolved_model,
+        )
+    except ValueError:
+        return None
 
 
 class GroqFitExplainer:

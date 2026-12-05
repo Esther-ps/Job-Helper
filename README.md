@@ -4,7 +4,7 @@ Copyright (C) 2026 Esther Patiño
 
 Licencia [GNU General Public License v3.0](LICENSE).
 
-Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La recogida de ofertas v1 lista tarjetas y abre fichas mediante el puerto `OfferSource`. `score_offers` puntúa esas ofertas con reglas locales (`score_offer`); Groq, si está configurado, solo redacta la explicación. El notebook Jupyter llega en pasos posteriores.
+Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. `build_app` (`job_helper.composition`) cablea adaptadores y expone `run_daily_selection`: recoge ofertas, las puntúa y devuelve entre cero y cinco que superan el umbral. Groq y Mem0 son opcionales; SQLite es obligatorio para el estado operativo. El notebook Jupyter llega en pasos posteriores.
 
 ## Requisitos
 
@@ -54,7 +54,17 @@ Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en
 
 ## Recogida de ofertas
 
-`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. El llamador pasa `seen_ids=score_store.seen_ids()` (ids vistos y descartados persistidos). `score_offers` no llama a `collect_offers`; `composition.build_app` no cablea este paso. El cupo se comprueba antes de navegar (`ensure_search_available` y `ensure_offer_available`) y se consume solo tras el éxito; una ficha cuyo id no coincide con el de la tarjeta se rechaza sin consumir el cupo de apertura. Si el cupo se agota tras haber avanzado en la misma ejecución, se lanza `OfferCollectionQuotaExceeded` con las ofertas acumuladas y el presupuesto actualizado. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
+`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. `run_daily_offer_selection` (`job_helper.application.daily_offer_selection`) carga criterios y perfil (vía `build_app`), comprueba el bloqueo con `RunBrake`, recoge con `seen_ids=score_store.seen_ids()`, puntúa con `score_offers`, limita a cinco ofertas por encima del umbral y registra cada ejecución en `data/runs.jsonl`. Si el cupo se agota tras haber avanzado, se puntúan las ofertas parciales acumuladas. El cupo se comprueba antes de navegar y se consume solo tras el éxito. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
+
+### Selección diaria
+
+Por defecto `build_app()` usa LinkedIn (`offer_source_mode=linkedin`) con tus `profile.md` y `criteria.yaml`. Para probar sin red, usa el modo fichero con los fixtures de `tests/fixtures/linkedin`:
+
+```powershell
+uv run python -c "from job_helper.composition import OfferSourceMode, build_app; from pathlib import Path; app = build_app(offer_source_mode=OfferSourceMode.FILE, fixtures_root=Path('tests/fixtures/linkedin'), criteria_path=Path('tests/fixtures/criteria-backend-madrid.yaml'), profile_path=Path('profile.example.md')); result = app.run_daily_selection(); print(app.format_selection(result))"
+```
+
+La salida muestra título, empresa, ubicación, modalidad, enlace, puntuación total, puntuaciones por dimensión, explicación, fortalezas y requisitos no cubiertos. Si ninguna oferta alcanza `fit_threshold`, el informe lo indica sin rellenar la lista.
 
 ## Puntuación de ofertas
 

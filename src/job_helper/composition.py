@@ -1,6 +1,130 @@
-"""Raíz de composición: conecta adaptadores concretos con casos de uso (futuro)."""
+"""Raíz de composición: adaptadores concretos y caso de uso de selección diaria."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+
+from job_helper.application.daily_offer_selection import (
+    DailySelectionResult,
+    format_daily_selection_report,
+    run_daily_offer_selection,
+)
+from job_helper.application.offer_memory import OfferMemory
+from job_helper.application.offer_score_store import OfferScoreStore
+from job_helper.application.run_brake import build_run_brake
+from job_helper.domain.criteria import Criteria
+from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
+from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
+from job_helper.infrastructure.browser.chrome_session import ChromeSession
+from job_helper.infrastructure.browser.linkedin_offer_source import (
+    build_linkedin_offer_source,
+)
+from job_helper.infrastructure.storage.criteria import load_criteria
+from job_helper.infrastructure.storage.file_offer_source import build_file_offer_source
+from job_helper.infrastructure.storage.offer_score_sqlite import SqliteOfferScoreStore
+from job_helper.infrastructure.storage.profile import load_profile
+from job_helper.infrastructure.storage.run_block import FileRunBlocker
+from job_helper.infrastructure.storage.run_log import JsonRunLog
 
 
-def build_app():  # noqa: D103
-    """Marcador de posición hasta que existan casos de uso."""
-    return None
+class OfferSourceMode(StrEnum):
+    FILE = "file"
+    LINKEDIN = "linkedin"
+
+
+@dataclass(slots=True)
+class JobHelperApp:
+    """Punto de entrada: carga datos locales y ejecuta la selección diaria."""
+
+    criteria_path: Path
+    profile_path: Path
+    data_dir: Path
+    offer_source_mode: OfferSourceMode
+    fixtures_root: Path | None = None
+
+    def load_criteria(self) -> Criteria:
+        return load_criteria(self.criteria_path)
+
+    def load_profile_text(self) -> str:
+        return load_profile(self.profile_path)
+
+    def run_daily_selection(self) -> DailySelectionResult:
+        criteria = self.load_criteria()
+        profile_text = self.load_profile_text()
+        score_store = self._score_store()
+        offer_memory = self._offer_memory()
+        fit_explainer = open_fit_explainer()
+        blocker = FileRunBlocker(self.data_dir / "run-block")
+        log_writer = JsonRunLog(self.data_dir / "runs.jsonl")
+        brake = build_run_brake(blocker, log_writer)
+
+        if self.offer_source_mode is OfferSourceMode.FILE:
+            root = self.fixtures_root or Path("tests/fixtures/linkedin")
+            source = build_file_offer_source(root)
+            return run_daily_offer_selection(
+                criteria=criteria,
+                profile_text=profile_text,
+                source=source,
+                score_store=score_store,
+                offer_memory=offer_memory,
+                brake=brake,
+                fit_explainer=fit_explainer,
+            )
+
+        session = ChromeSession(
+            profile_dir=Path(".job-helper/chrome-profile"),
+            port_file=self.data_dir / "chrome-port",
+        )
+        try:
+            session.start()
+            session.connect()
+            source = build_linkedin_offer_source(
+                new_page=session.new_page,
+                brake=brake,
+            )
+            return run_daily_offer_selection(
+                criteria=criteria,
+                profile_text=profile_text,
+                source=source,
+                score_store=score_store,
+                offer_memory=offer_memory,
+                brake=brake,
+                fit_explainer=fit_explainer,
+            )
+        finally:
+            session.close()
+
+    def format_selection(self, result: DailySelectionResult) -> str:
+        return format_daily_selection_report(result)
+
+    def _score_store(self) -> OfferScoreStore:
+        return SqliteOfferScoreStore(self.data_dir / "offer-scores.sqlite")
+
+    def _offer_memory(self) -> OfferMemory:
+        return open_offer_memory(data_dir=self.data_dir)
+
+
+def build_app(
+    *,
+    criteria_path: Path | str = Path("criteria.yaml"),
+    profile_path: Path | str = Path("profile.md"),
+    data_dir: Path | str = Path("data"),
+    offer_source_mode: OfferSourceMode | str = OfferSourceMode.LINKEDIN,
+    fixtures_root: Path | str | None = None,
+) -> JobHelperApp:
+    """Construye la aplicación con rutas locales por defecto."""
+    resolved_mode = (
+        offer_source_mode
+        if isinstance(offer_source_mode, OfferSourceMode)
+        else OfferSourceMode(offer_source_mode)
+    )
+    resolved_fixtures = Path(fixtures_root) if fixtures_root is not None else None
+    return JobHelperApp(
+        criteria_path=Path(criteria_path),
+        profile_path=Path(profile_path),
+        data_dir=Path(data_dir),
+        offer_source_mode=resolved_mode,
+        fixtures_root=resolved_fixtures,
+    )
