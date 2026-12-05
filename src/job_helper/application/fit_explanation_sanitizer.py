@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from job_helper.application.fit_explainer import FitExplanation
+from job_helper.domain.offer_fit import ExplanationStatus
 from job_helper.domain.sensitive_text import (
     contains_forbidden_sensitive_text,
     strip_control_characters,
@@ -14,24 +17,31 @@ _MAX_LIST_ITEMS = 30
 _MAX_ITEM_LEN = 500
 
 
+@dataclass(frozen=True, slots=True)
+class SanitizedFitExplanation:
+    explanation: str
+    strengths: tuple[str, ...]
+    unmet_requirements: tuple[str, ...]
+    status: ExplanationStatus
+
+
 def sanitize_fit_explanation(
     raw: FitExplanation,
     *,
     offer_description: str = "",
     prompt_offer_description: str = "",
-) -> FitExplanation:
+) -> SanitizedFitExplanation:
     """Descarta explicaciones inválidas, con contacto o copia de la descripción."""
     description_sources = _description_sources(
         offer_description,
         prompt_offer_description,
     )
+    raw_had_content = _raw_had_content(raw)
     explanation = _clean_field(
         raw.explanation,
         max_len=_MAX_EXPLANATION_LEN,
         description_sources=description_sources,
     )
-    if not explanation:
-        return _empty_explanation()
     strengths = _clean_phrase_list(
         raw.strengths,
         description_sources=description_sources,
@@ -40,15 +50,63 @@ def sanitize_fit_explanation(
         raw.unmet_requirements,
         description_sources=description_sources,
     )
-    return FitExplanation(
+    status = _resolve_explanation_status(
+        raw=raw,
+        raw_had_content=raw_had_content,
+        explanation=explanation,
+        strengths=strengths,
+        unmet=unmet,
+    )
+    return SanitizedFitExplanation(
         explanation=explanation,
         strengths=strengths,
         unmet_requirements=unmet,
+        status=status,
     )
 
 
-def _empty_explanation() -> FitExplanation:
-    return FitExplanation(explanation="", strengths=(), unmet_requirements=())
+def _resolve_explanation_status(
+    *,
+    raw: FitExplanation,
+    raw_had_content: bool,
+    explanation: str,
+    strengths: tuple[str, ...],
+    unmet: tuple[str, ...],
+) -> ExplanationStatus:
+    if not raw_had_content:
+        return ExplanationStatus.EVALUATED
+    safe_has_content = bool(explanation) or bool(strengths) or bool(unmet)
+    if not safe_has_content:
+        return ExplanationStatus.REJECTED
+    if (
+        _field_was_stripped(raw.explanation, explanation)
+        or _list_was_stripped(raw.strengths, strengths)
+        or _list_was_stripped(raw.unmet_requirements, unmet)
+    ):
+        return ExplanationStatus.PARTIALLY_REJECTED
+    return ExplanationStatus.EVALUATED
+
+
+def _raw_had_content(raw: FitExplanation) -> bool:
+    if raw.explanation.strip():
+        return True
+    if any(item.strip() for item in raw.strengths):
+        return True
+    return any(item.strip() for item in raw.unmet_requirements)
+
+
+def _field_was_stripped(raw_value: str, cleaned: str) -> bool:
+    return bool(raw_value.strip()) and not cleaned
+
+
+def _list_was_stripped(
+    raw_items: tuple[str, ...],
+    cleaned_items: tuple[str, ...],
+) -> bool:
+    raw_kept = [item.strip() for item in raw_items if item.strip()]
+    if not raw_kept:
+        return False
+    return len(cleaned_items) < len(raw_kept)
 
 
 def _description_sources(

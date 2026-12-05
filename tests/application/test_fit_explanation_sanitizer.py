@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from job_helper.application.fit_explainer import FitExplanation
 from job_helper.application.fit_explanation_sanitizer import sanitize_fit_explanation
+from job_helper.domain.offer_fit import ExplanationStatus
 from job_helper.domain.sensitive_text import redact_contact_text
 
 
@@ -17,8 +18,9 @@ def test_sanitize_rejects_contact_in_explanation() -> None:
     safe = sanitize_fit_explanation(raw)
 
     assert safe.explanation == ""
-    assert safe.strengths == ()
+    assert safe.strengths == ("Python",)
     assert safe.unmet_requirements == ()
+    assert safe.status is ExplanationStatus.PARTIALLY_REJECTED
 
 
 def test_sanitize_rejects_strength_that_copies_offer_description() -> None:
@@ -85,4 +87,7 @@ def test_sanitize_keeps_valid_explanation() -> None:
 
     safe = sanitize_fit_explanation(raw)
 
-    assert safe == raw
+    assert safe.explanation == raw.explanation
+    assert safe.strengths == raw.strengths
+    assert safe.unmet_requirements == raw.unmet_requirements
+    assert safe.status is ExplanationStatus.EVALUATED

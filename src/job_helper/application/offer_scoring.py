@@ -9,6 +9,7 @@ from job_helper.application.offer_score_store import OfferScoreStore
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.offer_fit import (
+    ExplanationStatus,
     OfferFit,
     build_offer_fit,
     filter_by_fit_threshold,
@@ -83,7 +84,7 @@ def score_offers(
             criteria=criteria,
             profile_text=profile_text,
         )
-        explanation, strengths, unmet, explanation_evaluated = _explain_offer(
+        explanation, strengths, unmet, explanation_status = _explain_offer(
             offer,
             criteria=criteria,
             profile_text=profile_text,
@@ -99,7 +100,7 @@ def score_offers(
             strengths=strengths,
             unmet_requirements=unmet,
             fit_threshold=fit_threshold,
-            explanation_evaluated=explanation_evaluated,
+            explanation_status=explanation_status,
         )
         pending.append(fit)
 
@@ -141,9 +142,9 @@ def _explain_offer(
     profile_text: str,
     domain_score: int,
     fit_explainer: FitExplainer | None,
-) -> tuple[str, tuple[str, ...], tuple[str, ...], bool]:
+) -> tuple[str, tuple[str, ...], tuple[str, ...], ExplanationStatus]:
     if fit_explainer is None:
-        return "", (), (), False
+        return "", (), (), ExplanationStatus.NOT_EVALUATED
     try:
         explained = fit_explainer.explain(
             offer,
@@ -154,7 +155,7 @@ def _explain_offer(
     except DomainError:
         raise
     except Exception:
-        return "", (), (), False
+        return "", (), (), ExplanationStatus.NOT_EVALUATED
     safe = sanitize_fit_explanation(
         explained,
         offer_description=offer.description,
@@ -164,5 +165,5 @@ def _explain_offer(
         safe.explanation,
         safe.strengths,
         safe.unmet_requirements,
-        True,
+        safe.status,
     )

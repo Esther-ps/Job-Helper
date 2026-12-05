@@ -166,7 +166,7 @@ def _run_collect(
     *,
     criteria: Criteria | None = None,
     budget: VolumeBudget | None = None,
-    seen_ids: frozenset[str] = frozenset(),
+    skip_ids: frozenset[str] = frozenset(),
     source: FakeOfferSource,
     sleep_calls: list[float] | None = None,
 ) -> tuple[tuple[JobOffer, ...], VolumeBudget]:
@@ -180,7 +180,7 @@ def _run_collect(
     return collect_offers(
         criteria=criteria or _criteria(),
         budget=budget or _budget(),
-        seen_ids=seen_ids,
+        skip_ids=skip_ids,
         source=source,
         brake=object(),  # type: ignore[arg-type]
         between_steps=lambda: 0.0,
@@ -191,7 +191,7 @@ def _run_collect(
 def test_skips_seen_linkedin_ids() -> None:
     source = FakeOfferSource([(_card("seen-1"), _card("new-1"))])
     offers, budget = _run_collect(
-        seen_ids=frozenset({"seen-1"}),
+        skip_ids=frozenset({"seen-1"}),
         source=source,
     )
     assert [o.linkedin_id for o in offers] == ["new-1"]
@@ -273,7 +273,7 @@ def test_search_quota_only_on_success() -> None:
         collect_offers(
             criteria=criteria,
             budget=budget,  # type: ignore[arg-type]
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=flaky,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
@@ -292,7 +292,7 @@ def test_search_quota_not_consumed_when_list_fails_first() -> None:
         collect_offers(
             criteria=_criteria(),
             budget=budget,  # type: ignore[arg-type]
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
@@ -361,7 +361,7 @@ def test_propagates_volume_budget_exceeded() -> None:
         collect_offers(
             criteria=criteria,
             budget=budget,
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
@@ -378,7 +378,7 @@ def test_exhausted_search_quota_prevents_listing() -> None:
         collect_offers(
             criteria=criteria,
             budget=VolumeBudget(limits=limits),
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
@@ -389,21 +389,24 @@ def test_exhausted_search_quota_prevents_listing() -> None:
     assert source.open_calls == []
 
 
-def test_exhausted_offer_quota_prevents_opening() -> None:
+def test_exhausted_offer_quota_after_search_is_quota_not_technical_failure() -> None:
     criteria = _criteria()
     limits = criteria.limits.model_copy(update={"max_offers_opened": 0})
     source = FakeOfferSource([(_card("1"),)])
-    with pytest.raises(DomainError) as exc_info:
+    with pytest.raises(OfferCollectionQuotaExceeded) as exc_info:
         collect_offers(
             criteria=criteria,
             budget=VolumeBudget(limits=limits),
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
             sleep=lambda _: None,
         )
-    assert exc_info.value.code == "volume_budget.offers_opened.exceeded"
+    err = exc_info.value
+    assert err.code == "volume_budget.offers_opened.exceeded"
+    assert err.partial_offers == ()
+    assert err.partial_budget.searches_used == 1
     assert len(source.list_calls) == 1
     assert source.open_calls == []
 
@@ -429,7 +432,7 @@ def test_search_quota_exhausted_after_empty_search_counts_as_progress() -> None:
         collect_offers(
             criteria=criteria,
             budget=VolumeBudget(limits=limits),
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
@@ -463,7 +466,7 @@ def test_search_quota_exhausted_after_progress_preserves_offers_and_budget() -> 
         collect_offers(
             criteria=criteria,
             budget=VolumeBudget(limits=limits),
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
@@ -484,7 +487,7 @@ def test_offer_quota_exhausted_after_progress_preserves_offers_and_budget() -> N
         collect_offers(
             criteria=criteria,
             budget=VolumeBudget(limits=limits),
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
@@ -497,22 +500,23 @@ def test_offer_quota_exhausted_after_progress_preserves_offers_and_budget() -> N
     assert len(source.open_calls) == 1
 
 
-def test_offer_quota_exhausted_without_progress_still_raises_domain_error() -> None:
+def test_zero_offer_limit_with_empty_search_still_raises_domain_error() -> None:
     criteria = _criteria()
-    limits = criteria.limits.model_copy(update={"max_offers_opened": 0})
+    limits = criteria.limits.model_copy(
+        update={"max_offers_opened": 0, "max_searches": 0}
+    )
     source = FakeOfferSource([(_card("1"),)])
     with pytest.raises(DomainError) as exc_info:
         collect_offers(
             criteria=criteria,
             budget=VolumeBudget(limits=limits),
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,
             sleep=lambda _: None,
         )
-    assert exc_info.type is DomainError
-    assert exc_info.value.code == "volume_budget.offers_opened.exceeded"
+    assert exc_info.value.code == "volume_budget.searches.exceeded"
     assert source.open_calls == []
 
 
@@ -526,7 +530,7 @@ def test_detail_id_mismatch_rejected_without_consuming_offer_quota() -> None:
         collect_offers(
             criteria=_criteria(),
             budget=budget,  # type: ignore[arg-type]
-            seen_ids=frozenset(),
+            skip_ids=frozenset(),
             source=source,
             brake=object(),  # type: ignore[arg-type]
             between_steps=lambda: 0.0,

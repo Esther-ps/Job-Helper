@@ -14,6 +14,14 @@ DAILY_SELECTION_MAX = 5
 class OfferScoreStatus(StrEnum):
     SEEN = "seen"
     DISCARDED = "discarded"
+    EXCLUDED = "excluded"
+
+
+class ExplanationStatus(StrEnum):
+    NOT_EVALUATED = "not_evaluated"
+    REJECTED = "rejected"
+    PARTIALLY_REJECTED = "partially_rejected"
+    EVALUATED = "evaluated"
 
 
 class OfferDimensionScores(DomainModel):
@@ -35,7 +43,7 @@ class OfferFit(DomainModel):
     strengths: tuple[str, ...]
     unmet_requirements: tuple[str, ...]
     status: OfferScoreStatus
-    explanation_evaluated: bool = True
+    explanation_status: ExplanationStatus = ExplanationStatus.EVALUATED
 
 
 def validate_fit_score(score: int) -> None:
@@ -65,7 +73,7 @@ def build_offer_fit(
     strengths: tuple[str, ...],
     unmet_requirements: tuple[str, ...],
     fit_threshold: int,
-    explanation_evaluated: bool = True,
+    explanation_status: ExplanationStatus = ExplanationStatus.EVALUATED,
 ) -> OfferFit:
     """Construye un ``OfferFit`` validando la puntuación y asignando el estado."""
     validate_fit_score(score)
@@ -78,7 +86,7 @@ def build_offer_fit(
         strengths=strengths,
         unmet_requirements=unmet_requirements,
         status=resolve_offer_score_status(score, fit_threshold=fit_threshold),
-        explanation_evaluated=explanation_evaluated,
+        explanation_status=explanation_status,
     )
 
 

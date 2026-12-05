@@ -35,7 +35,7 @@ from job_helper.domain.criteria import (
     SearchCriteria,
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.offer_fit import OfferFit, build_offer_fit
+from job_helper.domain.offer_fit import ExplanationStatus, OfferFit, build_offer_fit
 from job_helper.domain.offer_scoring import score_offer
 from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
 
@@ -137,11 +137,34 @@ class FakeOfferSource:
 class FakeOfferScoreStore:
     def __init__(self, *, fail_put_on: str | None = None) -> None:
         self._records: dict[str, OfferFit] = {}
+        self._exclusions: dict[str, str] = {}
         self._fail_put_on = fail_put_on
         self.put_calls: list[str] = []
+        self.exclusion_calls: list[str] = []
+
+    def get(self, linkedin_id: str):
+        return self._records.get(linkedin_id)
 
     def seen_ids(self) -> frozenset[str]:
         return frozenset(self._records)
+
+    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]:
+        skip = set(self._records)
+        for linkedin_id, fingerprint in self._exclusions.items():
+            if fingerprint == criteria_fingerprint:
+                skip.add(linkedin_id)
+        return frozenset(skip)
+
+    def record_exclusion(
+        self,
+        linkedin_id: str,
+        *,
+        criteria_fingerprint: str,
+    ) -> None:
+        if linkedin_id in self._records:
+            return
+        self._exclusions[linkedin_id] = criteria_fingerprint
+        self.exclusion_calls.append(linkedin_id)
 
     def put(self, fit: OfferFit) -> None:
         offer_id = fit.offer.linkedin_id
@@ -163,8 +186,20 @@ class FakeOfferScoreStore:
 
 
 class FailingReadStore:
+    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]:
+        del criteria_fingerprint
+        raise OSError("disk")
+
     def seen_ids(self) -> frozenset[str]:
         raise OSError("disk")
+
+    def record_exclusion(
+        self,
+        linkedin_id: str,
+        *,
+        criteria_fingerprint: str,
+    ) -> None:
+        del linkedin_id, criteria_fingerprint
 
     def put(self, fit: OfferFit) -> None:
         del fit
@@ -486,7 +521,7 @@ def test_format_shows_none_when_explanation_was_evaluated_empty() -> None:
         strengths=(),
         unmet_requirements=(),
         fit_threshold=criteria.limits.fit_threshold,
-        explanation_evaluated=True,
+        explanation_status=ExplanationStatus.EVALUATED,
     )
     text = format_daily_selection(fit)
     assert "  (ninguno)" in text

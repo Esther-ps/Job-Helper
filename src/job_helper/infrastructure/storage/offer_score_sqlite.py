@@ -9,7 +9,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from job_helper.application.offer_score_store import OfferScoreRecord
-from job_helper.domain.offer_fit import OfferDimensionScores, OfferFit, OfferScoreStatus
+from job_helper.domain.offer_fit import (
+    ExplanationStatus,
+    OfferDimensionScores,
+    OfferFit,
+    OfferScoreStatus,
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS offer_scores (
@@ -20,9 +25,15 @@ CREATE TABLE IF NOT EXISTS offer_scores (
     explanation TEXT NOT NULL,
     strengths TEXT NOT NULL,
     unmet_requirements TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    criteria_fingerprint TEXT NOT NULL DEFAULT '',
+    explanation_status TEXT NOT NULL DEFAULT 'evaluated'
 )
 """
+
+_SCORED_STATUSES = frozenset(
+    {OfferScoreStatus.SEEN.value, OfferScoreStatus.DISCARDED.value}
+)
 
 
 class _PersistentConnection(AbstractContextManager[sqlite3.Connection]):
@@ -59,7 +70,8 @@ class SqliteOfferScoreStore:
             row = conn.execute(
                 """
                 SELECT status, score, dimension_scores, explanation,
-                       strengths, unmet_requirements
+                       strengths, unmet_requirements, criteria_fingerprint,
+                       explanation_status
                 FROM offer_scores
                 WHERE linkedin_id = ?
                 """,
@@ -67,30 +79,39 @@ class SqliteOfferScoreStore:
             ).fetchone()
         if row is None:
             return None
-        (
-            status_raw,
-            score,
-            dimension_raw,
-            explanation,
-            strengths_raw,
-            unmet_raw,
-        ) = row
-        return OfferScoreRecord(
-            linkedin_id=linkedin_id,
-            status=OfferScoreStatus(status_raw),
-            score=score,
-            dimension_scores=_decode_dimension_scores(dimension_raw),
-            explanation=explanation,
-            strengths=tuple(json.loads(strengths_raw)),
-            unmet_requirements=tuple(json.loads(unmet_raw)),
-        )
+        return _row_to_record(linkedin_id, row)
 
     def put(self, fit: OfferFit) -> None:
+        with self._connection() as conn:
+            self._write_fit(conn, fit)
+            conn.commit()
+
+    def put_all(self, fits: tuple[OfferFit, ...]) -> None:
+        if not fits:
+            return
+        with self._connection() as conn:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                for fit in fits:
+                    self._write_fit(conn, fit)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
+    def record_exclusion(
+        self,
+        linkedin_id: str,
+        *,
+        criteria_fingerprint: str,
+    ) -> None:
+        existing = self.get(linkedin_id)
+        if existing is not None and existing.status in {
+            OfferScoreStatus.SEEN,
+            OfferScoreStatus.DISCARDED,
+        }:
+            return
         updated_at = _iso_utc(datetime.now(timezone.utc))
-        dimension_blob = json.dumps(
-            fit.dimension_scores.model_dump(),
-            ensure_ascii=False,
-        )
         with self._connection() as conn:
             conn.execute(
                 """
@@ -102,83 +123,64 @@ class SqliteOfferScoreStore:
                     explanation,
                     strengths,
                     unmet_requirements,
-                    updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    updated_at,
+                    criteria_fingerprint,
+                    explanation_status
+                ) VALUES (?, ?, 0, '{}', '', '[]', '[]', ?, ?, ?)
                 ON CONFLICT(linkedin_id) DO UPDATE SET
                     status = excluded.status,
-                    score = excluded.score,
-                    dimension_scores = excluded.dimension_scores,
-                    explanation = excluded.explanation,
-                    strengths = excluded.strengths,
-                    unmet_requirements = excluded.unmet_requirements,
-                    updated_at = excluded.updated_at
+                    score = 0,
+                    dimension_scores = '{}',
+                    explanation = '',
+                    strengths = '[]',
+                    unmet_requirements = '[]',
+                    updated_at = excluded.updated_at,
+                    criteria_fingerprint = excluded.criteria_fingerprint,
+                    explanation_status = excluded.explanation_status
                 """,
                 (
-                    fit.offer.linkedin_id,
-                    fit.status.value,
-                    fit.score,
-                    dimension_blob,
-                    fit.explanation,
-                    json.dumps(list(fit.strengths), ensure_ascii=False),
-                    json.dumps(list(fit.unmet_requirements), ensure_ascii=False),
+                    linkedin_id,
+                    OfferScoreStatus.EXCLUDED.value,
                     updated_at,
+                    criteria_fingerprint,
+                    ExplanationStatus.NOT_EVALUATED.value,
                 ),
             )
+            conn.commit()
 
-    def put_all(self, fits: tuple[OfferFit, ...]) -> None:
-        if not fits:
-            return
-        updated_at = _iso_utc(datetime.now(timezone.utc))
+    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]:
         with self._connection() as conn:
-            try:
-                conn.execute("BEGIN IMMEDIATE")
-                for fit in fits:
-                    dimension_blob = json.dumps(
-                        fit.dimension_scores.model_dump(),
-                        ensure_ascii=False,
-                    )
-                    conn.execute(
-                        """
-                        INSERT INTO offer_scores (
-                            linkedin_id,
-                            status,
-                            score,
-                            dimension_scores,
-                            explanation,
-                            strengths,
-                            unmet_requirements,
-                            updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                        ON CONFLICT(linkedin_id) DO UPDATE SET
-                            status = excluded.status,
-                            score = excluded.score,
-                            dimension_scores = excluded.dimension_scores,
-                            explanation = excluded.explanation,
-                            strengths = excluded.strengths,
-                            unmet_requirements = excluded.unmet_requirements,
-                            updated_at = excluded.updated_at
-                        """,
-                        (
-                            fit.offer.linkedin_id,
-                            fit.status.value,
-                            fit.score,
-                            dimension_blob,
-                            fit.explanation,
-                            json.dumps(list(fit.strengths), ensure_ascii=False),
-                            json.dumps(
-                                list(fit.unmet_requirements), ensure_ascii=False
-                            ),
-                            updated_at,
-                        ),
-                    )
-                conn.commit()
-            except Exception:
-                conn.rollback()
-                raise
+            rows = conn.execute(
+                """
+                SELECT linkedin_id, status, criteria_fingerprint
+                FROM offer_scores
+                """
+            ).fetchall()
+        skip: set[str] = set()
+        for linkedin_id, status, fingerprint in rows:
+            if status in _SCORED_STATUSES:
+                skip.add(linkedin_id)
+                continue
+            if (
+                status == OfferScoreStatus.EXCLUDED.value
+                and fingerprint == criteria_fingerprint
+            ):
+                skip.add(linkedin_id)
+        return frozenset(skip)
 
     def seen_ids(self) -> frozenset[str]:
         with self._connection() as conn:
-            rows = conn.execute("SELECT linkedin_id FROM offer_scores").fetchall()
+            rows = conn.execute(
+                """
+                SELECT linkedin_id
+                FROM offer_scores
+                WHERE status IN (?, ?)
+                """,
+                (
+                    OfferScoreStatus.SEEN.value,
+                    OfferScoreStatus.DISCARDED.value,
+                ),
+            ).fetchall()
         return frozenset(row[0] for row in rows)
 
     def _connection(self) -> AbstractContextManager[sqlite3.Connection]:
@@ -186,9 +188,84 @@ class SqliteOfferScoreStore:
             return _PersistentConnection(self._memory_conn)
         return sqlite3.connect(self._path)
 
+    def _write_fit(self, conn: sqlite3.Connection, fit: OfferFit) -> None:
+        updated_at = _iso_utc(datetime.now(timezone.utc))
+        dimension_blob = json.dumps(
+            fit.dimension_scores.model_dump(),
+            ensure_ascii=False,
+        )
+        conn.execute(
+            """
+            INSERT INTO offer_scores (
+                linkedin_id,
+                status,
+                score,
+                dimension_scores,
+                explanation,
+                strengths,
+                unmet_requirements,
+                updated_at,
+                criteria_fingerprint,
+                explanation_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+            ON CONFLICT(linkedin_id) DO UPDATE SET
+                status = excluded.status,
+                score = excluded.score,
+                dimension_scores = excluded.dimension_scores,
+                explanation = excluded.explanation,
+                strengths = excluded.strengths,
+                unmet_requirements = excluded.unmet_requirements,
+                updated_at = excluded.updated_at,
+                explanation_status = excluded.explanation_status,
+                criteria_fingerprint = CASE
+                    WHEN excluded.status = 'excluded'
+                        THEN excluded.criteria_fingerprint
+                    ELSE offer_scores.criteria_fingerprint
+                END
+            """,
+            (
+                fit.offer.linkedin_id,
+                fit.status.value,
+                fit.score,
+                dimension_blob,
+                fit.explanation,
+                json.dumps(list(fit.strengths), ensure_ascii=False),
+                json.dumps(list(fit.unmet_requirements), ensure_ascii=False),
+                updated_at,
+                fit.explanation_status.value,
+            ),
+        )
+
     def _init_schema(self, conn: sqlite3.Connection) -> None:
         conn.executescript(_SCHEMA)
         _ensure_dimension_scores_column(conn)
+        _ensure_criteria_fingerprint_column(conn)
+        _ensure_explanation_status_column(conn)
+        conn.commit()
+
+
+def _row_to_record(linkedin_id: str, row: tuple[object, ...]) -> OfferScoreRecord:
+    (
+        status_raw,
+        score,
+        dimension_raw,
+        explanation,
+        strengths_raw,
+        unmet_raw,
+        criteria_fingerprint,
+        explanation_status_raw,
+    ) = row
+    return OfferScoreRecord(
+        linkedin_id=linkedin_id,
+        status=OfferScoreStatus(str(status_raw)),
+        score=int(score),
+        dimension_scores=_decode_dimension_scores(str(dimension_raw)),
+        explanation=str(explanation),
+        strengths=tuple(json.loads(str(strengths_raw))),
+        unmet_requirements=tuple(json.loads(str(unmet_raw))),
+        criteria_fingerprint=str(criteria_fingerprint or ""),
+        explanation_status=ExplanationStatus(str(explanation_status_raw)),
+    )
 
 
 def _ensure_dimension_scores_column(conn: sqlite3.Connection) -> None:
@@ -199,6 +276,30 @@ def _ensure_dimension_scores_column(conn: sqlite3.Connection) -> None:
         """
         ALTER TABLE offer_scores
         ADD COLUMN dimension_scores TEXT NOT NULL DEFAULT '{}'
+        """
+    )
+
+
+def _ensure_criteria_fingerprint_column(conn: sqlite3.Connection) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(offer_scores)")}
+    if "criteria_fingerprint" in columns:
+        return
+    conn.execute(
+        """
+        ALTER TABLE offer_scores
+        ADD COLUMN criteria_fingerprint TEXT NOT NULL DEFAULT ''
+        """
+    )
+
+
+def _ensure_explanation_status_column(conn: sqlite3.Connection) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(offer_scores)")}
+    if "explanation_status" in columns:
+        return
+    conn.execute(
+        """
+        ALTER TABLE offer_scores
+        ADD COLUMN explanation_status TEXT NOT NULL DEFAULT 'evaluated'
         """
     )
 

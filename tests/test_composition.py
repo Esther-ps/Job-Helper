@@ -11,6 +11,7 @@ import pytest
 from job_helper.application.daily_offer_selection import (
     RUN_RESULT_COMPLETED,
     RUN_RESULT_FAILED,
+    DailySelectionIncompleteError,
     DailySelectionResult,
     DailySelectionRun,
 )
@@ -124,8 +125,10 @@ def test_chrome_close_failure_logs_failed_after_successful_run(tmp_path: Path) -
             side_effect=successful_run,
         ),
     ):
-        with pytest.raises(OSError, match="cleanup failed"):
+        with pytest.raises(DailySelectionIncompleteError) as exc_info:
             app.run_daily_selection()
+    assert exc_info.value.selection.empty_message == "vacío"
+    assert isinstance(exc_info.value.__cause__, OSError)
     log_path = data_dir / "runs.jsonl"
     payload = json.loads(log_path.read_text(encoding="utf-8").strip())
     assert payload["result"] == RUN_RESULT_FAILED

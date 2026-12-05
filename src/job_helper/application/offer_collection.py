@@ -69,13 +69,36 @@ def _has_search_progress(
     return budget.searches_used > initial_budget.searches_used
 
 
+def _offer_limit_recovery(
+    exc: DomainError,
+    *,
+    collected: list[JobOffer],
+    budget: VolumeBudget,
+    initial_budget: VolumeBudget,
+) -> bool:
+    if exc.code != "volume_budget.offers_opened.exceeded":
+        return _has_offer_progress(
+            collected=collected,
+            budget=budget,
+            initial_budget=initial_budget,
+        )
+    if _has_offer_progress(
+        collected=collected,
+        budget=budget,
+        initial_budget=initial_budget,
+    ):
+        return True
+    return _has_search_progress(budget=budget, initial_budget=initial_budget)
+
+
 def collect_offers(
     *,
     criteria: Criteria,
     budget: VolumeBudget,
-    seen_ids: frozenset[str],
+    skip_ids: frozenset[str],
     source: OfferSource,
     brake: RunBrake,
+    record_exclusion: Callable[[str], None] | None = None,
     between_steps: Callable[[], float] = between_steps_delay,
     sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[tuple[JobOffer, ...], VolumeBudget]:
@@ -83,7 +106,7 @@ def collect_offers(
     assert brake is not None  # el llamador inicia el freno antes de navegar
 
     collected: list[JobOffer] = []
-    known_ids = set(seen_ids)
+    known_ids = set(skip_ids)
     initial_budget = budget
 
     for search in criteria.searches:
@@ -109,13 +132,16 @@ def collect_offers(
                 continue
 
             if find_exclusion(card, criteria) is not None:
+                if record_exclusion is not None:
+                    record_exclusion(card.linkedin_id)
                 known_ids.add(card.linkedin_id)
                 continue
 
             try:
                 budget.ensure_offer_available()
             except DomainError as exc:
-                if _has_offer_progress(
+                if _offer_limit_recovery(
+                    exc,
                     collected=collected,
                     budget=budget,
                     initial_budget=initial_budget,
@@ -136,6 +162,8 @@ def collect_offers(
             known_ids.add(card.linkedin_id)
 
             if find_exclusion(enriched, criteria) is not None:
+                if record_exclusion is not None:
+                    record_exclusion(enriched.linkedin_id)
                 continue
 
             collected.append(enriched)

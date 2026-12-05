@@ -8,10 +8,15 @@ from pathlib import Path
 
 from job_helper.application.daily_offer_selection import (
     RUN_RESULT_FAILED,
+    DailySelectionIncompleteError,
     DailySelectionResult,
     DailySelectionRun,
     format_daily_selection_report,
     run_daily_offer_selection,
+)
+from job_helper.application.daily_selection_recovery import (
+    load_recovery_snapshot,
+    recover_selection_from_store,
 )
 from job_helper.application.fit_explainer import FitExplainer
 from job_helper.application.offer_memory import OfferMemory
@@ -19,9 +24,11 @@ from job_helper.application.offer_score_store import OfferScoreStore
 from job_helper.application.run_brake import (
     RiskDetectedError,
     RunBrake,
+    RunPersistenceError,
     build_run_brake,
     ensure_run_not_blocked,
 )
+from job_helper.application.run_lock import RunLockError
 from job_helper.domain.criteria import Criteria
 from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
 from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
@@ -35,6 +42,7 @@ from job_helper.infrastructure.storage.file_offer_source import build_file_offer
 from job_helper.infrastructure.storage.offer_score_sqlite import SqliteOfferScoreStore
 from job_helper.infrastructure.storage.profile import load_profile
 from job_helper.infrastructure.storage.run_block import FileRunBlocker
+from job_helper.infrastructure.storage.run_lock import FileRunLock
 from job_helper.infrastructure.storage.run_log import JsonRunLog
 
 
@@ -63,11 +71,15 @@ class JobHelperApp:
         blocker = FileRunBlocker(self.data_dir / "run-block")
         log_writer = JsonRunLog(self.data_dir / "runs.jsonl")
         brake = build_run_brake(blocker, log_writer)
+        run_lock = FileRunLock(self.data_dir / "run.lock")
         criteria: Criteria | None = None
+        score_store: OfferScoreStore | None = None
         try:
+            run_lock.acquire()
             criteria = self.load_criteria()
             profile_text = self.load_profile_text()
             score_store = self._score_store()
+            recovery_path = self.data_dir / "daily-selection-recovery.json"
 
             if self.offer_source_mode is OfferSourceMode.FILE:
                 return self._run_file_mode(
@@ -75,6 +87,7 @@ class JobHelperApp:
                     profile_text=profile_text,
                     score_store=score_store,
                     brake=brake,
+                    recovery_path=recovery_path,
                 )
 
             ensure_run_not_blocked(blocker)
@@ -102,6 +115,7 @@ class JobHelperApp:
                     brake=brake,
                     fit_explainer=fit_explainer,
                     finalize_run=False,
+                    recovery_path=recovery_path,
                 )
                 assert isinstance(outcome, DailySelectionRun)
                 run_outcome = outcome
@@ -110,6 +124,7 @@ class JobHelperApp:
                 raise
             finally:
                 close_error: BaseException | None = None
+                finish_error: BaseException | None = None
                 try:
                     session.close()
                 except Exception as exc:
@@ -120,24 +135,66 @@ class JobHelperApp:
                         if close_error is not None
                         else run_outcome.run_result
                     )
-                    _try_finish_run(brake, result=logged_result)
+                    try:
+                        _try_finish_run(brake, result=logged_result)
+                    except RunPersistenceError as exc:
+                        finish_error = exc
                 elif run_error is not None and not isinstance(
                     run_error, RiskDetectedError
                 ):
-                    _try_finish_run(brake, result=RUN_RESULT_FAILED)
+                    try:
+                        _try_finish_run(brake, result=RUN_RESULT_FAILED)
+                    except RunPersistenceError as exc:
+                        finish_error = exc
+                post_error = run_error or close_error or finish_error
+                if run_outcome is not None and post_error is not None:
+                    raise DailySelectionIncompleteError(
+                        selection=run_outcome.selection,
+                        message=(
+                            "La selección diaria se calculó, pero la ejecución "
+                            "no pudo cerrarse por completo."
+                        ),
+                        cause=post_error,
+                    )
                 if run_error is not None:
                     if close_error is not None:
                         raise run_error from close_error
                     raise run_error
                 if close_error is not None:
                     raise close_error
+                if finish_error is not None:
+                    raise finish_error
             assert run_outcome is not None
             return run_outcome.selection
+        except RunLockError:
+            raise
         except Exception:
             brake.record_preparation_failure(
                 limits=criteria.limits if criteria is not None else None,
             )
             raise
+        finally:
+            run_lock.release()
+
+    def load_recovered_selection(self) -> DailySelectionResult | None:
+        score_store = self._score_store()
+        snapshot = load_recovery_snapshot(
+            self.data_dir / "daily-selection-recovery.json"
+        )
+        if snapshot is None:
+            return None
+        criteria = self.load_criteria()
+        recovered = recover_selection_from_store(
+            score_store,
+            snapshot=snapshot,
+            criteria=criteria,
+        )
+        if recovered is None:
+            return None
+        return DailySelectionResult(
+            offers=recovered.offers,
+            empty_message=recovered.empty_message,
+        )
 
     def _run_file_mode(
         self,
@@ -146,6 +203,7 @@ class JobHelperApp:
         profile_text: str,
         score_store: OfferScoreStore,
         brake: RunBrake,
+        recovery_path: Path,
     ) -> DailySelectionResult:
         """Modo fichero: sin red; Groq y Mem0 desactivados explícitamente."""
         root = self.fixtures_root or Path("tests/fixtures/linkedin")
@@ -160,6 +218,7 @@ class JobHelperApp:
             offer_memory=offer_memory,
             brake=brake,
             fit_explainer=fit_explainer,
+            recovery_path=recovery_path,
         )
 
     def format_selection(self, result: DailySelectionResult) -> str:
@@ -173,10 +232,7 @@ class JobHelperApp:
 
 
 def _try_finish_run(brake: RunBrake, *, result: str) -> None:
-    try:
-        brake.finish(result=result)
-    except RuntimeError:
-        return
+    brake.finish(result=result)
 
 
 def build_app(

@@ -21,7 +21,9 @@ El resultado de cada pasada es una lista corta, ordenada por encaje, con detalle
 | --- | --- |
 | Selección diaria | `build_app().run_daily_selection()` orquesta bloqueo, recogida, puntuación y tope de **5** ofertas por encima de `fit_threshold`. |
 | Puntuación local | Entero 0–100 y seis dimensiones (`score_offer`); misma oferta y mismos datos → misma cifra. |
-| Explicaciones (opcional) | Groq solo redacta; no altera la puntuación. Sin Groq o sin explicación generada, el informe marca fortalezas y gaps como `(sin evaluar)`; con Groq y listas vacías, `(ninguno)`. |
+| Explicaciones (opcional) | Groq solo redacta; no altera la puntuación. Estados en informe y SQLite: `(sin evaluar)`, `(descartada por validación)`, `(ninguno)` o texto válido. |
+| Exclusiones y cupos | Las ofertas excluidas se registran en SQLite (sin abrir ficha) y se omiten en ejecuciones posteriores mientras no cambien las exclusiones en `criteria.yaml`. |
+| Concurrencia y recuperación | Un `run.lock` evita dos ejecuciones simultáneas sobre el mismo `data/`. Si falla el cierre o el registro, se lanza `DailySelectionIncompleteError` con la selección y queda `daily-selection-recovery.json` (sin descripciones). |
 | Fuentes de ofertas | **LinkedIn** (Chrome + Playwright) o **ficheros JSON** de prueba (sin red). |
 | Seguridad de ejecución | Pausas humanas, detección de riesgo, fichero `data/run-block` y registro en `data/runs.jsonl`. |
 | Persistencia | SQLite obligatorio para estado; Mem0 + Qdrant opcionales como memoria auxiliar. |

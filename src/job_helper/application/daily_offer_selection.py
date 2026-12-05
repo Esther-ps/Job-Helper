@@ -5,7 +5,9 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
+from job_helper.application.daily_selection_recovery import save_recovery_snapshot
 from job_helper.application.fit_explainer import FitExplainer
 from job_helper.application.offer_collection import (
     OfferCollectionQuotaExceeded,
@@ -21,9 +23,14 @@ from job_helper.application.run_brake import (
     RunBrake,
 )
 from job_helper.domain.criteria import Criteria
+from job_helper.domain.criteria_fingerprint import exclusion_criteria_fingerprint
 from job_helper.domain.human_pacer import between_steps_delay, startup_delay
 from job_helper.domain.job_offer import JobOffer
-from job_helper.domain.offer_fit import OfferFit, limit_daily_selection
+from job_helper.domain.offer_fit import (
+    ExplanationStatus,
+    OfferFit,
+    limit_daily_selection,
+)
 from job_helper.domain.volume_budget import VolumeBudget
 from job_helper.shared.errors import DomainError
 
@@ -31,6 +38,23 @@ RUN_RESULT_FAILED = "failed"
 RUN_RESULT_COMPLETED = "completed"
 RUN_RESULT_COMPLETED_EMPTY = "completed_empty"
 RUN_RESULT_COMPLETED_PARTIAL = "completed_partial"
+
+
+class DailySelectionIncompleteError(Exception):
+    """Selección calculada, pero la ejecución no terminó por completo."""
+
+    def __init__(
+        self,
+        *,
+        selection: DailySelectionResult,
+        message: str,
+        cause: BaseException | None = None,
+    ) -> None:
+        self.selection = selection
+        self.message = message
+        super().__init__(message)
+        if cause is not None:
+            self.__cause__ = cause
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +106,7 @@ def run_daily_offer_selection(
     between_steps: Callable[[], float] = between_steps_delay,
     step_sleep: Callable[[float], None] = time.sleep,
     finalize_run: bool = True,
+    recovery_path: Path | None = None,
 ) -> DailySelectionResult | DailySelectionRun:
     """Orquesta recogida y puntuación; persiste y devuelve hasta cinco ofertas."""
     startup_sleep(startup_delay())
@@ -94,7 +119,10 @@ def run_daily_offer_selection(
     should_finish = True
     try:
         try:
-            seen_ids = score_store.seen_ids()
+            criteria_fingerprint = exclusion_criteria_fingerprint(criteria)
+            skip_ids = score_store.collection_skip_ids(
+                criteria_fingerprint=criteria_fingerprint,
+            )
         except DomainError:
             raise
         except Exception as cause:
@@ -102,12 +130,20 @@ def run_daily_offer_selection(
                 message="No se pudo leer el estado de ofertas procesadas.",
                 cause=cause,
             ) from cause
+
+        def record_exclusion(linkedin_id: str) -> None:
+            score_store.record_exclusion(
+                linkedin_id,
+                criteria_fingerprint=criteria_fingerprint,
+            )
+
         offers, quota_partial = _collect_with_quota_recovery(
             criteria=criteria,
             budget=VolumeBudget(limits=criteria.limits),
-            seen_ids=seen_ids,
+            skip_ids=skip_ids,
             source=source,
             brake=brake,
+            record_exclusion=record_exclusion,
             between_steps=between_steps,
             step_sleep=step_sleep,
         )
@@ -133,6 +169,12 @@ def run_daily_offer_selection(
             offers=selection,
             empty_message=empty_message,
         )
+        if recovery_path is not None:
+            save_recovery_snapshot(
+                recovery_path,
+                offers=selection_result.offers,
+                fit_threshold=criteria.limits.fit_threshold,
+            )
         if finalize_run:
             return selection_result
         return DailySelectionRun(selection=selection_result, run_result=run_result)
@@ -148,9 +190,10 @@ def _collect_with_quota_recovery(
     *,
     criteria: Criteria,
     budget: VolumeBudget,
-    seen_ids: frozenset[str],
+    skip_ids: frozenset[str],
     source: OfferSource,
     brake: RunBrake,
+    record_exclusion: Callable[[str], None] | None,
     between_steps: Callable[[], float],
     step_sleep: Callable[[float], None],
 ) -> tuple[tuple[JobOffer, ...], bool]:
@@ -158,9 +201,10 @@ def _collect_with_quota_recovery(
         collected, _budget = collect_offers(
             criteria=criteria,
             budget=budget,
-            seen_ids=seen_ids,
+            skip_ids=skip_ids,
             source=source,
             brake=brake,
+            record_exclusion=record_exclusion,
             between_steps=between_steps,
             sleep=step_sleep,
         )
@@ -180,22 +224,7 @@ def format_daily_selection(fit: OfferFit) -> str:
     """Texto legible con los campos exigidos para una oferta de la selección."""
     offer = fit.offer
     dims = fit.dimension_scores
-    if not fit.explanation_evaluated:
-        strength_lines = "  (sin evaluar)"
-        gap_lines = "  (sin evaluar)"
-        explanation = "(sin evaluar)"
-    else:
-        strength_lines = (
-            "\n".join(f"  - {item}" for item in fit.strengths)
-            if fit.strengths
-            else "  (ninguno)"
-        )
-        gap_lines = (
-            "\n".join(f"  - {item}" for item in fit.unmet_requirements)
-            if fit.unmet_requirements
-            else "  (ninguno)"
-        )
-        explanation = fit.explanation.strip() or "(sin explicación)"
+    strength_lines, gap_lines, explanation = _format_explanation_fields(fit)
     return (
         f"{offer.title}\n"
         f"  Empresa: {offer.company}\n"
@@ -210,6 +239,51 @@ def format_daily_selection(fit: OfferFit) -> str:
         f"  Fortalezas:\n{strength_lines}\n"
         f"  Requisitos no cubiertos:\n{gap_lines}"
     )
+
+
+def _format_explanation_fields(
+    fit: OfferFit,
+) -> tuple[str, str, str]:
+    status = fit.explanation_status
+    if status is ExplanationStatus.NOT_EVALUATED:
+        return "  (sin evaluar)", "  (sin evaluar)", "(sin evaluar)"
+    if status is ExplanationStatus.REJECTED:
+        return (
+            "  (descartada por validación)",
+            "  (descartada por validación)",
+            "(descartada por validación)",
+        )
+    strength_lines = _format_list_field(
+        fit.strengths,
+        status=status,
+    )
+    gap_lines = _format_list_field(
+        fit.unmet_requirements,
+        status=status,
+    )
+    explanation = _format_text_field(fit.explanation, status=status)
+    return strength_lines, gap_lines, explanation
+
+
+def _format_list_field(
+    items: tuple[str, ...],
+    *,
+    status: ExplanationStatus,
+) -> str:
+    if items:
+        return "\n".join(f"  - {item}" for item in items)
+    if status is ExplanationStatus.PARTIALLY_REJECTED:
+        return "  (descartada por validación)"
+    return "  (ninguno)"
+
+
+def _format_text_field(value: str, *, status: ExplanationStatus) -> str:
+    cleaned = value.strip()
+    if cleaned:
+        return cleaned
+    if status is ExplanationStatus.PARTIALLY_REJECTED:
+        return "(descartada por validación)"
+    return "(sin explicación)"
 
 
 def format_daily_selection_report(result: DailySelectionResult) -> str:
