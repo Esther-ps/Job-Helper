@@ -104,11 +104,14 @@ def build_selection_summary(
     *,
     fit_threshold: int,
     run_result: str | None,
+    run_result_from_log: bool = True,
 ) -> SelectionSummary:
     scores = [fit.score for fit in result.offers]
     max_score = max(scores) if scores else None
     average = statistics.mean(scores) if scores else None
     label = _RUN_RESULT_LABELS.get(run_result or "", "Estado no disponible")
+    if not run_result_from_log:
+        label = f"{label} (inferido de esta ejecución)"
     return SelectionSummary(
         count=len(result.offers),
         max_score=max_score,
@@ -131,6 +134,13 @@ def render_info_html(message: str) -> str:
     return (
         f"{_STYLE}<div class='jh-wrap'>"
         f"<div class='jh-banner'>{html.escape(message)}</div></div>"
+    )
+
+
+def render_error_html(message: str) -> str:
+    return (
+        f"{_STYLE}<div class='jh-wrap'>"
+        f"<div class='jh-error'>{html.escape(message)}</div></div>"
     )
 
 
@@ -158,10 +168,17 @@ def render_selection_html(
     *,
     summary: SelectionSummary,
     error_message: str | None = None,
+    partial: bool = False,
 ) -> str:
     parts = [_STYLE, "<div class='jh-wrap'>"]
     if error_message:
         parts.append(f"<div class='jh-error'>{html.escape(error_message)}</div>")
+    if partial and result.has_offers:
+        parts.append(
+            "<div class='jh-alert'>La ejecución calculó ofertas, pero no se cerró "
+            "por completo. Revisa el mensaje anterior antes de confiar en el "
+            "estado.</div>"
+        )
     parts.append(_render_summary_block(summary))
     if summary.run_result == RUN_RESULT_FAILED and not result.has_offers:
         parts.append(
@@ -178,9 +195,23 @@ def render_selection_html(
         )
     else:
         for fit in result.offers:
-            parts.append(_render_offer_card(fit))
+            parts.append(_safe_render_offer_card(fit))
     parts.append("</div>")
     return "".join(parts)
+
+
+def _safe_render_offer_card(fit: OfferFit) -> str:
+    try:
+        return _render_offer_card(fit)
+    except Exception:
+        title = html.escape(fit.offer.title)
+        return (
+            "<div class='jh-card'>"
+            f"<h3>{title}</h3>"
+            "<p class='jh-muted'>No se pudo mostrar el detalle completo de esta "
+            "oferta; el resto de la selección sigue disponible.</p>"
+            "</div>"
+        )
 
 
 def _component_row(item: ComponentStatus) -> str:

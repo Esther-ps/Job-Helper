@@ -157,7 +157,7 @@ En el navegador, abre `notebooks/daily_shortlist.ipynb`. Ejecuta las celdas en o
 
 Las rutas se resuelven desde la raíz del repositorio aunque Jupyter arranque en otra carpeta.
 
-El notebook versionado no incluye salidas guardadas; antes de commitear, no guardes celdas con ofertas reales visibles (usa **Cell → All Output → Clear** si hace falta).
+El notebook versionado no incluye salidas guardadas; antes de commitear, no guardes celdas con ofertas reales visibles (usa **Cell → All Output → Clear** si hace falta). Opcional: `uv run pre-commit install` (hook local que rechaza notebooks con outputs o `execution_count` guardados).
 
 Para modo habitual con Groq o Mem0, arranca Jupyter con variables cargadas, por ejemplo:
 

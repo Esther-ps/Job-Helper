@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from job_helper.application.browser_session import BrowserSessionError
 from job_helper.application.daily_offer_selection import (
     RUN_RESULT_COMPLETED,
     RUN_RESULT_COMPLETED_EMPTY,
@@ -33,6 +34,7 @@ from job_helper.application.notebook_linkedin import NotebookLinkedInManualResul
 from job_helper.application.notebook_presenter import (
     build_selection_summary,
     render_environment_html,
+    render_error_html,
     render_info_html,
     render_loading_html,
     render_selection_html,
@@ -41,7 +43,12 @@ from job_helper.application.notebook_run_log import (
     count_run_log_entries,
     read_run_result_after,
 )
-from job_helper.application.notebook_sandbox import reset_notebook_test_data
+from job_helper.application.notebook_sandbox import (
+    NotebookSandboxBusyError,
+    clear_notebook_sandbox_directory,
+    notebook_test_data_dir,
+    validate_notebook_sandbox_target,
+)
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
 from job_helper.application.project_root import find_project_root, resolve_project_path
@@ -349,6 +356,7 @@ class JobHelperApp:
                 entries_before=entries_before,
                 result=exc.selection,
                 execution_failed=False,
+                close_incomplete=True,
             )
             return NotebookExecutionView(
                 result=exc.selection,
@@ -394,6 +402,7 @@ class JobHelperApp:
                     "en LinkedIn."
                 ),
                 execution_blocked=False,
+                ok=False,
             )
         blocker = FileRunBlocker(self.data_dir / "run-block")
         execution_blocked = blocker.blocked()
@@ -405,7 +414,23 @@ class JobHelperApp:
             )
             session.first_login()
 
-        run_notebook_worker_task(_open_chrome)
+        try:
+            run_notebook_worker_task(_open_chrome)
+        except BrowserSessionError as exc:
+            return NotebookLinkedInManualResult(
+                message=user_message_for_exception(exc),
+                execution_blocked=execution_blocked,
+                ok=False,
+            )
+        except OSError:
+            return NotebookLinkedInManualResult(
+                message=(
+                    "No se pudo abrir Chrome para la sesión manual. "
+                    "Cierra otras ventanas del perfil dedicado e inténtalo de nuevo."
+                ),
+                execution_blocked=execution_blocked,
+                ok=False,
+            )
 
         if execution_blocked:
             return NotebookLinkedInManualResult(
@@ -440,17 +465,20 @@ class JobHelperApp:
                 empty,
                 summary=summary,
                 error_message=view.error_message,
+                partial=view.partial,
             )
         threshold = self._fit_threshold_or_default()
         summary = build_selection_summary(
             view.result,
             fit_threshold=threshold,
             run_result=view.run_result,
+            run_result_from_log=view.run_result_from_current_execution,
         )
         return render_selection_html(
             view.result,
             summary=summary,
             error_message=view.error_message,
+            partial=view.partial,
         )
 
     def _fit_threshold_or_default(self) -> int:
@@ -647,13 +675,30 @@ def notebook_info_html(message: str) -> str:
     return render_info_html(message)
 
 
+def notebook_error_html(message: str) -> str:
+    return render_error_html(message)
+
+
 def reset_notebook_prueba_data(
     *,
     project_root: Path | None = None,
 ) -> Path:
     """Reinicia solo el almacén del modo prueba (``data/notebook-prueba``)."""
     root = project_root or find_project_root()
-    return reset_notebook_test_data(project_root=root)
+    target = notebook_test_data_dir(project_root=root)
+    validate_notebook_sandbox_target(target=target, project_root=root)
+    lock = FileRunLock(target / "run.lock")
+    try:
+        lock.acquire()
+    except RunLockError as exc:
+        raise NotebookSandboxBusyError(
+            "Hay una ejecución en curso sobre el almacén de prueba; "
+            "no se pueden reiniciar los datos ahora."
+        ) from exc
+    try:
+        return clear_notebook_sandbox_directory(target)
+    finally:
+        lock.release()
 
 
 def build_app_for_notebook_mode(
@@ -715,10 +760,13 @@ def _notebook_run_result(
     entries_before: int,
     result: DailySelectionResult | None,
     execution_failed: bool,
+    close_incomplete: bool = False,
 ) -> tuple[str, bool]:
     logged = read_run_result_after(log_path, entries_before)
     if logged is not None:
         return logged, True
+    if close_incomplete:
+        return RUN_RESULT_FAILED, False
     if execution_failed:
         return RUN_RESULT_FAILED, False
     if result is None:

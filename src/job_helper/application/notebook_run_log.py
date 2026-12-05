@@ -31,8 +31,8 @@ def read_last_run_result(path: Path) -> str | None:
 
 
 def read_run_result_after(path: Path, previous_count: int) -> str | None:
-    """Lee el ``result`` solo si se añadió una línea nueva tras ``previous_count``."""
+    """Lee el ``result`` solo si hay exactamente una línea nueva (esta ejecución)."""
     current = count_run_log_entries(path)
-    if current <= previous_count:
+    if current != previous_count + 1:
         return None
     return read_last_run_result(path)

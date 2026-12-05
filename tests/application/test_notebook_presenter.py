@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from tests.uniform_dimension_scores import uniform_dimension_scores
 
 from job_helper.application.daily_offer_selection import DailySelectionResult
@@ -122,6 +123,52 @@ def test_failed_run_differs_from_completed_empty_banner() -> None:
     assert "no se completó correctamente" in failed_html
     assert "Búsqueda completada" in empty_html
     assert "no se completó correctamente" not in empty_html
+
+
+def test_partial_run_shows_offers_and_incomplete_banner() -> None:
+    result = DailySelectionResult(offers=(_fit(),), empty_message="")
+    summary = build_selection_summary(
+        result,
+        fit_threshold=70,
+        run_result="failed",
+        run_result_from_log=False,
+    )
+    html_out = render_selection_html(
+        result,
+        summary=summary,
+        error_message="No se pudo cerrar la ejecución.",
+        partial=True,
+    )
+    assert "jh-card" in html_out
+    assert "no se cerró" in html_out
+    assert "inferido" in html_out
+
+
+def test_one_broken_offer_card_does_not_hide_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from job_helper.application import notebook_presenter as presenter_mod
+
+    good = _fit(title="Buena")
+    bad = _fit(title="Rota")
+    result = DailySelectionResult(offers=(good, bad), empty_message="")
+    summary = build_selection_summary(result, fit_threshold=70, run_result="completed")
+    original = presenter_mod._render_offer_card
+    call_count = 0
+
+    def flaky(fit: OfferFit) -> str:
+        nonlocal call_count
+        call_count += 1
+        if fit.offer.title == "Rota":
+            raise ValueError("tarjeta rota")
+        return original(fit)
+
+    monkeypatch.setattr(presenter_mod, "_render_offer_card", flaky)
+    html_out = render_selection_html(result, summary=summary)
+    assert call_count == 2
+    assert "Buena" in html_out
+    assert "Rota" in html_out
+    assert "resto de la selección" in html_out
 
 
 def test_unsafe_offer_url_renders_without_link() -> None:

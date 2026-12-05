@@ -11,3 +11,4 @@ class NotebookLinkedInManualResult:
 
     message: str
     execution_blocked: bool
+    ok: bool = True
