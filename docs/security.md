@@ -1,7 +1,7 @@
 <!-- setup-compliance sha256=a8b12f581cb86d6dd7710d2d36ffb2c580aa3e4e1c323c1f2eacb3a158fa224e -->
 # Threat model
 
-Fecha: 2026-12-04.
+Fecha: 2026-12-05.
 
 ## Activos
 

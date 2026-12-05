@@ -21,6 +21,66 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 - Un módulo lógico: `job_helper`.
 - API pública: `import job_helper` y `job_helper.composition`.
 
+## Flujo de selección diaria
+
+Punto de entrada: `job_helper.composition.build_app()` → `JobHelperApp.run_daily_selection()` → `run_daily_offer_selection` en aplicación.
+
+```mermaid
+sequenceDiagram
+  participant U as Titular
+  participant C as composition
+  participant D as daily_offer_selection
+  participant B as RunBrake
+  participant S as OfferSource
+  participant P as score_offers
+  participant Q as SQLite
+
+  U->>C: run_daily_selection()
+  C->>C: load_profile, load_criteria
+  alt modo LinkedIn
+    C->>C: ensure_run_not_blocked
+    C->>C: ChromeSession start/connect
+  end
+  C->>D: run_daily_offer_selection
+  D->>B: start(limits)
+  D->>Q: seen_ids()
+  D->>S: collect_offers (visto + exclusiones + cupo)
+  D->>P: score_offers (reglas + Groq opcional)
+  D->>D: limit_daily_selection (máx. 5)
+  D->>B: finish(result)
+  D-->>U: DailySelectionResult + informe
+```
+
+Valores de `result` en `data/runs.jsonl`:
+
+| Valor | Significado |
+| --- | --- |
+| `completed` | Selección con al menos una oferta por encima del umbral. |
+| `completed_empty` | Ejecución correcta; ninguna oferta supera `fit_threshold`. |
+| `completed_partial` | Cupo de volumen agotado tras recoger progreso; se puntúa lo acumulado. |
+| `failed` | Error (p. ej. SQLite o lectura del estado); no se considera éxito. |
+| `stopped_by_risk` | Freno por señal de riesgo en navegación (registro vía `observe`). |
+
+Errores de escritura del registro (`RunPersistenceError`) no se ocultan. Fallo al persistir en SQLite durante `score_offers` lanza `OfferScoreStoreError` y la ejecución queda como `failed`.
+
+## Sesión de Chrome y LinkedIn
+
+`ChromeSession` (`infrastructure/browser/chrome_session.py`) usa un perfil dedicado en `.job-helper/chrome-profile` (gitignore), no el perfil personal de Chrome.
+
+1. **Primer acceso:** `first_login()` abre Chrome visible; la titular inicia sesión en LinkedIn y cierra el navegador.
+2. **Automatización:** `start()` arranca Chrome con depuración en `127.0.0.1`, guarda el puerto en `data/chrome-port`; `connect()` enlaza por CDP con Playwright. `decide_session` exige cookie `li_at` válida y rechaza `navigator.webdriver`.
+3. **Cierre:** `close()` termina Chrome y libera el puerto.
+
+En modo LinkedIn, `composition` llama a `ensure_run_not_blocked` **antes** de `ChromeSession.start()`. No hay headless ni flags de evasión. Las pausas las calcula `domain/human_pacer.py`; el `sleep` real está en `infrastructure/browser/sleep.py`.
+
+El adaptador `linkedin_offer_source` valida URLs de ficha. El parser `offer_page_parse.py` documenta atributos `data-*` esperados; **no está validado** contra el DOM en vivo de LinkedIn (solo fixtures en `tests/fixtures/linkedin`).
+
+## Puntuación y explicación
+
+- **Dominio:** `score_offer` devuelve total 0–100 y `OfferDimensionScores` (rúbrica en `Criteria.rubric`). `stack_fit` usa `parse_stack_technologies` sobre `## Stack` del perfil (peso 100 dominado, 50 en aprendizaje).
+- **Aplicación:** `score_offers` omite `score_store.seen_ids()`, persiste cada oferta en SQLite y filtra por `fit_threshold`. Groq (`GroqFitExplainer`) solo explica; respuestas validadas y sanitizadas. Sin Groq o con fallo de API: textos vacíos; la cifra no cambia.
+- **Mem0:** `open_offer_memory` devuelve memoria nula si el SDK no arranca; `remember` fallido no aborta la valoración. SQLite es la única fuente de ids ya procesados para omitir ofertas.
+
 ## Recorte v1 (producto)
 
 - Lista diaria de 0–5 ofertas; límites y exclusiones en `criteria.yaml` local.
@@ -71,7 +131,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 - Entrega de dominio: excepciones Python (`DomainError` en `job_helper.shared.errors`; reexportadas en `job_helper.domain`).
 - Modelos de valor: Pydantic con `DomainModel` (`frozen=True`, `extra="forbid"`) en `domain/model.py`; `VolumeBudget` es inmutable y devuelve copias al consumir cupo. `ensure_search_available` y `ensure_offer_available` comprueban el cupo antes de navegar; `consume_search` y `consume_offer_opened` lo consumen solo tras el éxito. `ExecutionLimits.fit_threshold` va de 0 a 100.
 - Carga de criterios: `load_criteria` en `infrastructure/storage/criteria.py`; fallos con `CriteriaLoadError`. Carga de perfil: `load_profile` en `infrastructure/storage/profile.py`; fallos con `ProfileLoadError` (`profile.load`). `ExecutionLimits` exige valores no negativos y rechaza `max_searches`, `max_offers_opened` y `max_profiles_visited` por encima de los topes duros 3/30/3 (no recorta en silencio). Cada búsqueda admite varias `modalities`; `primary_modality` en preferencias orienta la puntuación y no filtra ofertas en `find_exclusion`.
-- Puntuación: `score_offer` en dominio, sin red. `OfferFit` valida el rango 0–100 (`offer_fit.invalid`) y las dimensiones. `score_offers` asigna `seen` o `discarded` según `fit_threshold`, persiste en SQLite y filtra. Fallo o ausencia de Groq, o explicación inválida: textos vacíos; la valoración sigue. Fallo técnico de SQLite: `OfferScoreStoreError` (aplicación), sin secretos ni perfil en el mensaje. Fallo de `remember` en Mem0: se ignora.
+- Puntuación: `score_offer` en dominio, sin red. `OfferFit` valida el rango 0–100 (`offer_fit.invalid`) y las dimensiones. `score_offers` asigna `seen` o `discarded` según `fit_threshold`, persiste en SQLite y filtra. Fallo o ausencia de Groq, o explicación inválida: textos vacíos; la valoración sigue. Fallo al `put` en SQLite: `OfferScoreStoreError` (no devuelve selección como éxito). Fallo de `remember` en Mem0: se ignora.
 - Sesión de navegador: `BrowserSessionError` en `application/browser_session.py`; `PortLeaseError` en `infrastructure/browser/port_lease.py` (el adaptador lo convierte). `connect()` libera recursos con `close()` si falla la conexión o la política de sesión.
 - Política de sesión: `decide_session` exige cookie `li_at` con valor no vacío y sin caducar cuando recibe el listado completo de cookies.
 - Freno: `RunBlockedError`, `RiskDetectedError` y `RunPersistenceError` en `application/run_brake.py` (no entran en el catálogo de dominio).

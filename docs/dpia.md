@@ -1,7 +1,7 @@
 <!-- setup-compliance sha256=f4fa594df9d831d627bfeb7320a9b3220a44caf2d4e973fe5d787fe2175d152a -->
 # Evaluación de impacto en la protección de datos (DPIA)
 
-Reglamento (UE) 2016/679, art. 35. Fecha: 2026-12-04.
+Reglamento (UE) 2016/679, art. 35. Fecha: 2026-12-05.
 
 ## Datos del proyecto
 
@@ -49,7 +49,7 @@ Fuente: docs/CONSTITUTION.md; docs/security.md
 | Filtración git | `profile.md` y `criteria.yaml` en `.gitignore`; revisión antes de commit | Hecha en repo |
 | Sesión navegador | Uso local de Chrome; sin credenciales en git | Parcial |
 | Recogida automatizada | `run_daily_offer_selection` / `collect_offers` con `seen_ids=score_store.seen_ids()`, exclusiones y cupos; contacto de ficha no persistido | Hecha en código |
-| Inferencias modelo | Humano decide candidaturas; puntuación, umbral y orden locales; lista acotada 0–5 | Hecha en código |
+| Inferencias modelo | Humano decide candidaturas; puntuación, umbral y orden locales; selección diaria 0–5 vía `run_daily_offer_selection` | Hecha en código |
 | Envío a Groq | Solo perfil, criterios y campos de `JobOffer` para explicar; clave en `.env` ignorado; Mem0 (FastEmbed) y SQLite locales sin descripción ni contacto | Hecha en código |
 
 Fuente: .gitignore; docs/CONSTITUTION.md; `src/job_helper/application/offer_collection.py`

@@ -1,93 +1,177 @@
-# job helper
+# Job-Helper
 
-Copyright (C) 2026 Esther Patiño
+Copyright (C) 2026 Esther Patiño — Licencia [GNU General Public License v3.0](LICENSE).
 
-Licencia [GNU General Public License v3.0](LICENSE).
+**Job-Helper** es una herramienta personal que se ejecuta en tu PC con **Windows**. Te ayuda a **reducir el ruido** en la búsqueda de empleo: recoge ofertas según tus criterios, las **puntúa con reglas locales** (sin depender de un modelo para la cifra) y te presenta cada día una **selección de hasta cinco** que mejor encajan con tu perfil. Opcionalmente, **Groq** redacta una explicación breve, fortalezas y requisitos no cubiertos; **tú** decides a qué ofertas aplicar.
 
-Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. `build_app` (`job_helper.composition`) cablea adaptadores y expone `run_daily_selection`: recoge ofertas, las puntúa y devuelve entre cero y cinco que superan el umbral. Groq y Mem0 son opcionales; SQLite es obligatorio para el estado operativo. El notebook Jupyter llega en pasos posteriores.
+## Qué problema resuelve
 
-## Requisitos
+Buscar empleo en portales implica revisar muchas ofertas repetidas, poco alineadas o ya vistas. Job-Helper centraliza en local:
+
+- Criterios de búsqueda y exclusiones (`criteria.yaml`).
+- Tu perfil profesional en texto libre (`profile.md`).
+- Límites de volumen por ejecución (búsquedas y fichas abiertas).
+- Un historial operativo en **SQLite** (qué ofertas ya se procesaron y con qué puntuación).
+
+El resultado de cada pasada es una lista corta, ordenada por encaje, con detalle por dimensión y texto de apoyo si Groq está configurado.
+
+## Funcionalidades (v1 implementadas)
+
+| Área | Qué hace |
+| --- | --- |
+| Selección diaria | `build_app().run_daily_selection()` orquesta bloqueo, recogida, puntuación y tope de **5** ofertas por encima de `fit_threshold`. |
+| Puntuación local | Entero 0–100 y seis dimensiones (`score_offer`); misma oferta y mismos datos → misma cifra. |
+| Explicaciones (opcional) | Groq solo redacta; no altera la puntuación. Sin Groq, la selección sigue. |
+| Fuentes de ofertas | **LinkedIn** (Chrome + Playwright) o **ficheros JSON** de prueba (sin red). |
+| Seguridad de ejecución | Pausas humanas, detección de riesgo, fichero `data/run-block` y registro en `data/runs.jsonl`. |
+| Persistencia | SQLite obligatorio para estado; Mem0 + Qdrant opcionales como memoria auxiliar. |
+
+## Pendiente (fuera del alcance actual)
+
+- Interfaz **Jupyter** como presentación principal.
+- Interfaz gráfica, envío automático de candidaturas o mensajes.
+- Programación automática de ejecuciones, **Langfuse**, borrado de datos antiguos.
+- Qdrant como buscador de ofertas del producto (solo almacén vectorial de Mem0).
+- Validación del parser HTML de LinkedIn contra el DOM real (hoy probado con **fixtures ficticios**).
+
+Detalle de capas y módulos: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Tecnologías
+
+| Tecnología | Finalidad en Job-Helper |
+| --- | --- |
+| **Python 3.13** + **uv** | Lenguaje y gestión del entorno. |
+| **Pydantic** | Modelos de dominio y validación de `criteria.yaml`. |
+| **Playwright** | Conexión CDP a Chrome para el adaptador de LinkedIn. |
+| **SQLite** | Estado operativo: ids procesados, puntuaciones y motivos (sin descripción ni contacto). |
+| **Groq** (opcional) | API de chat para explicaciones de encaje. |
+| **Mem0** + **FastEmbed** (opcional) | Memoria semántica auxiliar en local; embeddings sin clave de API. |
+| **Qdrant** en Docker (opcional) | Almacén vectorial que usa Mem0. |
+| **pytest**, **ruff**, **import-linter** | Pruebas y calidad en local. |
+
+## Cómo funciona (visión general)
+
+```mermaid
+flowchart LR
+  subgraph local [Tu PC]
+    PC[profile.md y criteria.yaml]
+    APP[build_app / run_daily_selection]
+    RULES[score_offer reglas locales]
+    SQL[(SQLite)]
+    OUT[0 a 5 ofertas + informe]
+    PC --> APP
+    APP --> RULES
+    RULES --> SQL
+    APP --> OUT
+  end
+  subgraph opt [Opcional]
+    GROQ[Groq explicación]
+    MEM[Mem0 + Qdrant]
+  end
+  subgraph src [Fuente autorizada]
+    LI[LinkedIn vía Chrome]
+    FILE[JSON locales de prueba]
+  end
+  APP --> LI
+  APP --> FILE
+  APP -.-> GROQ
+  APP -.-> MEM
+```
+
+Cada ejecución escribe en `data/runs.jsonl` un resultado: `completed`, `completed_empty`, `completed_partial` (cupo agotado con progreso) o `failed`.
+
+## Inicio rápido (Windows / PowerShell)
+
+### Requisitos obligatorios
 
 - [uv](https://docs.astral.sh/uv/)
-- Python **3.13** (ver `.python-version`)
-- Google Chrome (sesión por CDP con Playwright; necesario para la recogida en LinkedIn)
+- Python **3.13** (`.python-version`)
+- Para modo **LinkedIn**: **Google Chrome** instalado
 
-## Instalación
+### Requisitos opcionales
+
+- Cuenta y claves **Groq** (`GROQ_API_KEY`, `GROQ_MODEL`) — explicaciones
+- **Docker** + servicio **Qdrant** — memoria Mem0 (`QDRANT_URL`)
+- Sin Groq y sin Mem0 la selección funciona si SQLite está operativo
+
+### 1. Instalar dependencias
 
 ```powershell
+cd ruta\a\Job-Helper
 uv sync
 ```
 
-## Perfil y criterios
-
-En el repositorio solo hay plantillas con datos ficticios:
-
-- `profile.md` — texto libre del perfil (reglas de puntuación y, si hay Groq, explicación).
-- `criteria.yaml` — criterios estructurados para el script (validación vía `load_criteria`). `fit_threshold` va de 0 a 100.
-
-Desde la raíz del proyecto, en PowerShell:
+### 2. Perfil y criterios (datos ficticios en el repo)
 
 ```powershell
 Copy-Item profile.example.md profile.md
 Copy-Item criteria.example.yaml criteria.yaml
 ```
 
-`.gitignore` deja fuera `profile.md` y `criteria.yaml`. No subas tus datos reales al repositorio.
+`profile.md` y `criteria.yaml` están en `.gitignore`: no subas tus datos reales al repositorio.
 
-Validación de criterios:
+Comprobar que los criterios cargan:
 
 ```powershell
 uv run python -c "from pathlib import Path; from job_helper.infrastructure.storage.criteria import load_criteria; load_criteria(Path('criteria.example.yaml'))"
 ```
 
-## Chrome y sesión de LinkedIn
-
-`ChromeSession` (`job_helper.infrastructure.browser.chrome_session`) controla un Chrome con perfil dedicado en `.job-helper/chrome-profile` (ignorado por git). No usa tu perfil personal de Chrome.
-
-1. **Primer acceso:** `first_login()` abre Chrome visible con ese perfil; inicias sesión en LinkedIn a mano y cierras el navegador.
-2. **Automatización posterior:** `start()` arranca Chrome con puerto de depuración en `127.0.0.1`, escribe el puerto en `data/chrome-port` y `connect()` enlaza por CDP con Playwright. Comprueba cookie `li_at` (valor no vacío y sin caducar), ausencia de modo automatización (`navigator.webdriver`) y cierra la sesión si algo falla.
-3. **Cierre:** `close()` termina Chrome, cierra Playwright y borra el fichero del puerto.
-
-No se lanzan flags de evasión ni headless; si aparece CAPTCHA, restricción o cierre de sesión, `RunBrake` detiene la ejecución, crea `data/run-block` y deja una línea en `data/runs.jsonl`. Para reanudar, borra `data/run-block` a mano.
-
-Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en `infrastructure/browser/sleep.py`.
-
-## Flujo diario (selección de ofertas)
-
-`build_app()` (`job_helper.composition`) expone `run_daily_selection`: carga `profile.md` y `criteria.yaml`, comprueba `data/run-block` (también **antes** de arrancar Chrome en modo LinkedIn), recoge ofertas, las puntúa y devuelve entre cero y cinco que superan `fit_threshold`, ordenadas por puntuación. Cada ejecución deja una línea en `data/runs.jsonl` con `completed`, `completed_empty`, `completed_partial` (cupo agotado con progreso) o `failed` (error, incluido SQLite o registro). Groq y Mem0 son opcionales; si fallan, la selección sigue con SQLite.
-
-Por defecto la fuente es LinkedIn (`offer_source_mode=linkedin`). Adaptadores: `linkedin_offer_source` (Playwright tras `ChromeSession.connect`) y `file_offer_source` (JSON local, sin red).
-
-### Probar sin red ni datos personales
-
-Usa solo fixtures del repositorio y un directorio `data/` temporal; no llames a Groq, Mem0 ni LinkedIn:
-
-```powershell
-uv run python -c "from job_helper.composition import OfferSourceMode, build_app; from pathlib import Path; app = build_app(offer_source_mode=OfferSourceMode.FILE, fixtures_root=Path('tests/fixtures/linkedin'), criteria_path=Path('tests/fixtures/criteria-backend-madrid.yaml'), profile_path=Path('profile.example.md'), data_dir=Path('data/tmp-daily-test')); result = app.run_daily_selection(); print(app.format_selection(result))"
-```
-
-Comprueba: como mucho cinco ofertas; todas por encima del umbral; orden descendente; mensaje si no hay candidatas. `collect_offers` y `score_offers` siguen en `application/` para el detalle de exclusiones, cupos y puntuación.
-
-## Puntuación de ofertas
-
-`score_offer` (`job_helper.domain.offer_scoring`) calcula un entero 0–100: media ponderada de las seis dimensiones de `Criteria.rubric` (`stack_fit`, `seniority`, `modality_and_location`, `salary`, `company_trust`, `company_size`). Devuelve también la puntuación de cada dimensión. El encaje de stack usa solo la sección `## Stack` del perfil (`### Dominado` y `### En aprendizaje`): media ponderada por tecnología (peso 100 dominado, 50 en aprendizaje), sin bonificaciones que superen 100. Misma oferta, mismo perfil y mismos criterios producen la misma cifra. `score_offers` (`job_helper.application.offer_scoring`) aplica esa función a cada `JobOffer` pendiente, con `Criteria` y el texto de `profile.md` (`load_profile`). Groq (`GroqFitExplainer` en `infrastructure/ai/`) es opcional: recibe perfil, criterios, campos de `JobOffer` (incluye la descripción) y la puntuación ya calculada, y redacta explicación breve, fortalezas y requisitos no cubiertos. No calcula ni altera la cifra; si el JSON trae `score`, se descarta. Las explicaciones se validan antes de guardarse; si fallan la validación o la llamada, la valoración sigue con textos vacíos. Sin `GROQ_API_KEY`, sin modelo o si la llamada falla, la valoración sigue igual. `JobOffer` no tiene campo de contacto. Las ofertas con puntuación estrictamente menor que `limits.fit_threshold` no salen; el resto se ordena de mayor a menor puntuación.
-
-Variables en `.env` (gitignore). No subas `.env` al repositorio. Crea el fichero solo si aún no existe; si ya tienes claves locales, añade las variables nuevas sin sobrescribirlo:
+### 3. Variables de entorno (opcional)
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-# Si .env ya existe, abre .env y .env.example y copia solo las líneas que falten
-# (p. ej. QDRANT_URL=http://localhost:6333).
-uv run --env-file .env python -c "print('entorno cargado')"
+# Si .env ya existe, añade solo las líneas que falten desde .env.example
 ```
 
-Ejemplo con explicación Groq y Qdrant local (tras `docker compose up -d qdrant`): las variables mínimas son `GROQ_API_KEY`, `GROQ_MODEL` y `QDRANT_URL=http://localhost:6333`.
+| Variable | Uso |
+| --- | --- |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Explicaciones Groq |
+| `QDRANT_URL` | URL del servidor Qdrant (por defecto `http://localhost:6333`) |
 
-SQLite (`SqliteOfferScoreStore` en `infrastructure/storage/`) es el estado operativo: en `data/offer-scores.sqlite` guarda `linkedin_id`, visto o descartado, puntuación total, puntuación por dimensión y motivos. Mem0 (`Mem0OfferMemory` en `infrastructure/ai/`) es memoria semántica auxiliar de los mismos hechos, con FastEmbed local (`BAAI/bge-small-en-v1.5`, sin clave), historial `data/mem0-history.db`, caché FastEmbed en `data/fastembed-cache`, respaldo Hugging Face en `data/huggingface` y vectores en Qdrant (servidor Docker, no embebido). La telemetría de Mem0 va desactivada antes de cargar el SDK (`MEM0_TELEMETRY=False`). Si hay clave Groq, Mem0 puede declarar un LLM Groq; `remember` usa `infer=False`. Un fallo al recordar no aborta la valoración. No se persisten la descripción completa ni datos de contacto. `score_offers` omite ids de `score_store.seen_ids()` y no repite el mismo `linkedin_id` dentro de una ejecución. El llamador reutiliza `seen_ids=score_store.seen_ids()` en `collect_offers`.
+Groq y Qdrant no son necesarios para la puntuación ni para la selección base.
 
-### Qdrant (Mem0)
+### 4. Probar con datos ficticios (sin red ni datos personales)
 
-Mem0 necesita Qdrant en marcha. Asegúrate de que `.env` define `QDRANT_URL=http://localhost:6333` (o la URL de tu instancia), sin machacar un `.env` que ya tengas.
+Usa plantillas y fixtures del repositorio; crea un `data/` aislado:
+
+```powershell
+uv run python -c @"
+from pathlib import Path
+from job_helper.composition import OfferSourceMode, build_app
+
+app = build_app(
+    offer_source_mode=OfferSourceMode.FILE,
+    fixtures_root=Path('tests/fixtures/linkedin'),
+    criteria_path=Path('tests/fixtures/criteria-backend-madrid.yaml'),
+    profile_path=Path('profile.example.md'),
+    data_dir=Path('data/tmp-daily-test'),
+)
+result = app.run_daily_selection()
+print(app.format_selection(result))
+"@
+```
+
+Comprueba: como mucho **cinco** ofertas; todas ≥ `fit_threshold`; orden descendente; mensaje claro si no hay candidatas.
+
+### 5. Ejecutar con LinkedIn (tu perfil real)
+
+1. Copia `profile.example.md` → `profile.md` y edítalo con tu información.
+2. Ajusta `criteria.yaml` a tus búsquedas.
+3. **Primer acceso a LinkedIn:** inicia sesión a mano con el perfil dedicado de Chrome (ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), sesión de navegador).
+4. Ejecuta el flujo con el modo por defecto (`linkedin`):
+
+```powershell
+uv run python -c @"
+from job_helper.composition import build_app
+app = build_app()
+result = app.run_daily_selection()
+print(app.format_selection(result))
+"@
+```
+
+Si aparece CAPTCHA, restricción o cierre de sesión, la ejecución se frena y crea `data/run-block`. Borra ese fichero **a mano** solo cuando hayas revisado la situación.
+
+### Mem0 y Qdrant (opcional)
 
 ```powershell
 docker compose up -d qdrant
@@ -95,11 +179,30 @@ docker compose ps qdrant
 curl http://localhost:6333/healthz
 ```
 
-Para parar el contenedor sin borrar datos: `docker compose stop qdrant`. Los datos persisten en `data/qdrant-storage/` (dentro de `data/`, gitignore).
+Si Mem0 no puede arrancar, la aplicación usa memoria nula y sigue con SQLite. Datos en `data/qdrant-storage/` (gitignore). Parar: `docker compose stop qdrant`.
 
-La suite por defecto no llama a Groq, no exige Docker y no abre Qdrant: sustituye los puertos `FitExplainer` y `OfferMemory` y usa SQLite temporal o en memoria.
+## Privacidad, seguridad y límites de las fuentes
 
-## Tests y lint
+- **Local:** perfil, criterios, SQLite, logs y sesión de Chrome permanecen en tu máquina (carpeta `data/` en gitignore).
+- **Externo:** solo **Groq** recibe perfil, criterios, campos de la oferta y la puntuación ya calculada, y únicamente si pides explicación. No se envían datos de contacto ni el contenido del almacén SQLite.
+- **LinkedIn:** la automatización depende de tu sesión y de los términos del portal; el parser HTML **no está verificado** contra el sitio en producción (solo fixtures de prueba).
+- **Decisión humana:** la herramienta no envía candidaturas ni decide por terceros.
+
+Más detalle: [docs/security.md](docs/security.md), [docs/dpia.md](docs/dpia.md), [docs/ai-act.md](docs/ai-act.md).
+
+## Resolución de problemas frecuentes
+
+| Síntoma | Qué comprobar |
+| --- | --- |
+| `RunBlockedError` / ejecución bloqueada | Existe `data/run-block` tras un riesgo detectado; revisa LinkedIn y borra el fichero si procede. |
+| No hay sesión de LinkedIn | Cookie `li_at` válida; usar flujo de primer login con Chrome dedicado (`.job-helper/chrome-profile`). |
+| Chrome no arranca o CDP no responde | Puerto en `data/chrome-port`; cierra procesos Chrome colgados; revisa permisos en Windows. |
+| Sin explicaciones Groq | `GROQ_API_KEY` y `GROQ_MODEL` en `.env`; sin ellas la puntuación y la selección siguen. |
+| Mem0 / Qdrant fallan | `docker compose ps qdrant` y `QDRANT_URL`; la selección sigue sin Mem0. |
+| Error SQLite / `failed` en `runs.jsonl` | Permisos de escritura en `data/`; espacio en disco. |
+| Ofertas ya vistas | Comportamiento esperado: `seen_ids` en SQLite evita repetir ids procesados. |
+
+## Calidad del código
 
 ```powershell
 uv run pytest
@@ -108,4 +211,14 @@ uv run ruff format --check
 uv run lint-imports
 ```
 
-Mapa de capas y reglas: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+## Documentación técnica
+
+| Documento | Contenido |
+| --- | --- |
+| [docs/CONSTITUTION.md](docs/CONSTITUTION.md) | Objetivo, alcance y principios |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas, flujo de selección diaria, puntuación, Chrome, fronteras |
+| [docs/system-card.md](docs/system-card.md) | Ficha del sistema y límites de uso |
+| [docs/security.md](docs/security.md) | Activos, amenazas y mitigaciones |
+| [docs/dpia.md](docs/dpia.md) | Evaluación orientativa de privacidad (RGPD) |
+| [docs/ai-act.md](docs/ai-act.md) | Clasificación orientativa AI Act |
+| [AGENTS.md](AGENTS.md) | Guía breve para agentes y comandos del repo |
