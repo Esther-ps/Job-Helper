@@ -106,6 +106,43 @@ def test_groq_not_evaluated_renders_sin_evaluar() -> None:
     assert "Sin evaluar" in html_out
 
 
+def test_failed_run_differs_from_completed_empty_banner() -> None:
+    result = DailySelectionResult(
+        offers=(),
+        empty_message="Ninguna oferta alcanza el umbral mínimo de encaje (70).",
+    )
+    failed_summary = build_selection_summary(
+        result, fit_threshold=70, run_result="failed"
+    )
+    empty_summary = build_selection_summary(
+        result, fit_threshold=70, run_result="completed_empty"
+    )
+    failed_html = render_selection_html(result, summary=failed_summary)
+    empty_html = render_selection_html(result, summary=empty_summary)
+    assert "no se completó correctamente" in failed_html
+    assert "Búsqueda completada" in empty_html
+    assert "no se completó correctamente" not in empty_html
+
+
+def test_unsafe_offer_url_renders_without_link() -> None:
+    fit = _fit()
+    unsafe = fit.model_copy(
+        update={"offer": fit.offer.model_copy(update={"url": "javascript:alert(1)"})}
+    )
+    result = DailySelectionResult(offers=(unsafe,), empty_message="")
+    summary = build_selection_summary(result, fit_threshold=70, run_result="completed")
+    html_out = render_selection_html(result, summary=summary)
+    assert "javascript:" not in html_out
+    assert "Enlace no disponible" in html_out
+
+
+def test_loading_html_renders_message() -> None:
+    from job_helper.application.notebook_presenter import render_loading_html
+
+    html_out = render_loading_html(message="Ejecutando búsqueda…")
+    assert "Ejecutando búsqueda" in html_out
+
+
 def test_environment_report_renders_table() -> None:
     report = EnvironmentReport(
         ready=True,

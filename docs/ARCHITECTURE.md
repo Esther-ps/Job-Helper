@@ -6,7 +6,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter Notebook (`daily_shortlist.ipynb`); solo llama a `composition.py` (HTML en `application/notebook_*.py`) |
+| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter Notebook (`daily_shortlist.ipynb`); solo llama a `composition.py` (HTML en `application/notebook_*.py`). Rutas vía `application/project_root.py`; modo habitual comparte `data/` con la terminal |
 | Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `RunLock`, `OfferSource`, `FitExplainer`, `OfferScoreStore`, `OfferMemory`; `RunBrake`, `build_run_brake`, `collect_offers`, `score_offers`, `run_daily_offer_selection`. El flujo diario pasa `collection_skip_ids` (puntuadas + excluidas con la misma huella de exclusiones) a `collect_offers` y luego `score_offers` |
 | Dominio | `src/job_helper/domain/**` | `JobOffer`, `OfferFit`, `score_offer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `build_linkedin_search_url`, `human_pacer`, `session_policy`, `risk_signal` |
 | Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `profile`, `run_block`, `run_log`, `file_offer_source`, `offer_score_sqlite`. `ai/`: `GroqFitExplainer`, `Mem0OfferMemory` (FastEmbed); LangChain y LangGraph previstos |
@@ -67,7 +67,7 @@ Errores de escritura del registro (`RunPersistenceError`) no se ocultan. Fallo a
 
 `ChromeSession` (`infrastructure/browser/chrome_session.py`) usa un perfil dedicado en `.job-helper/chrome-profile` (gitignore), no el perfil personal de Chrome.
 
-1. **Primer acceso:** `first_login()` abre Chrome visible; la titular inicia sesión en LinkedIn y cierra el navegador.
+1. **Primer acceso:** `first_login()` abre Chrome visible; la titular inicia sesión en LinkedIn y cierra el navegador. Desde Jupyter, `JobHelperApp.notebook_linkedin_manual_login()` delega en `first_login()` sin quitar `run-block`; la selección con Playwright/CDP se lanza en un hilo dedicado (`application/notebook_execution.py`) para no interferir con el kernel.
 2. **Automatización:** `start()` arranca Chrome con depuración en `127.0.0.1`, guarda el puerto en `data/chrome-port`; `connect()` enlaza por CDP con Playwright. `decide_session` exige cookie `li_at` válida y rechaza `navigator.webdriver`.
 3. **Cierre:** `close()` termina Chrome y libera el puerto.
 

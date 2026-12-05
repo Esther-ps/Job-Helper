@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from job_helper.application.browser_session import BrowserSessionError
 from job_helper.application.daily_offer_selection import DailySelectionIncompleteError
 from job_helper.application.offer_scoring import OfferScoreStoreError
 from job_helper.application.run_brake import RiskDetectedError, RunBlockedError
@@ -25,6 +26,9 @@ def user_message_for_exception(exc: BaseException) -> str:
         )
     if isinstance(exc, RiskDetectedError):
         return str(exc)
+    if isinstance(exc, BrowserSessionError):
+        hint = f" {exc.hint}" if exc.hint else ""
+        return f"{exc.message}{hint}"
     if isinstance(exc, OfferScoreStoreError):
         return exc.message
     if isinstance(exc, (CriteriaLoadError, ProfileLoadError)):

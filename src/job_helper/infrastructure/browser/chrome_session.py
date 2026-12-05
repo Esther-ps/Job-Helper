@@ -39,6 +39,18 @@ _CHROME_CANDIDATES: dict[str, tuple[str, ...]] = {
 }
 
 
+def chrome_is_available() -> bool:
+    """Comprueba si hay un ejecutable de Chrome en las rutas conocidas."""
+    candidates = _CHROME_CANDIDATES.get(sys.platform, ())
+    for candidate in candidates:
+        if Path(candidate).is_absolute():
+            if Path(candidate).is_file():
+                return True
+        elif shutil.which(candidate) is not None:
+            return True
+    return False
+
+
 def _chrome_executable() -> str:
     """Devuelve el ejecutable de Chrome de la plataforma actual."""
     candidates = _CHROME_CANDIDATES.get(sys.platform, ())

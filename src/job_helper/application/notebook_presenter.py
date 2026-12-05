@@ -7,6 +7,7 @@ import statistics
 from dataclasses import dataclass
 
 from job_helper.application.daily_offer_selection import (
+    RUN_RESULT_FAILED,
     DailySelectionResult,
     _format_list_field,
     _format_text_field,
@@ -16,6 +17,7 @@ from job_helper.application.notebook_environment import (
     ComponentStatus,
     EnvironmentReport,
 )
+from job_helper.application.offer_link import safe_offer_href
 from job_helper.domain.job_offer import WorkModality
 from job_helper.domain.offer_fit import (
     ExplanationStatus,
@@ -106,7 +108,7 @@ def build_selection_summary(
     scores = [fit.score for fit in result.offers]
     max_score = max(scores) if scores else None
     average = statistics.mean(scores) if scores else None
-    label = _RUN_RESULT_LABELS.get(run_result or "", "Sin registrar")
+    label = _RUN_RESULT_LABELS.get(run_result or "", "Estado no disponible")
     return SelectionSummary(
         count=len(result.offers),
         max_score=max_score,
@@ -114,6 +116,21 @@ def build_selection_summary(
         fit_threshold=fit_threshold,
         run_result=run_result,
         run_result_label=label,
+    )
+
+
+def render_loading_html(*, message: str = "Ejecutando búsqueda…") -> str:
+    return (
+        f"{_STYLE}<div class='jh-wrap'>"
+        f"<div class='jh-banner'><strong>{html.escape(message)}</strong> "
+        "<span>Por favor, espera a que termine.</span></div></div>"
+    )
+
+
+def render_info_html(message: str) -> str:
+    return (
+        f"{_STYLE}<div class='jh-wrap'>"
+        f"<div class='jh-banner'>{html.escape(message)}</div></div>"
     )
 
 
@@ -146,11 +163,19 @@ def render_selection_html(
     if error_message:
         parts.append(f"<div class='jh-error'>{html.escape(error_message)}</div>")
     parts.append(_render_summary_block(summary))
-    if not result.has_offers:
+    if summary.run_result == RUN_RESULT_FAILED and not result.has_offers:
+        parts.append(
+            "<div class='jh-error'>La búsqueda no se completó correctamente. "
+            "Revisa el mensaje anterior y la configuración.</div>"
+        )
+    elif not result.has_offers:
         empty = result.empty_message or (
             f"Ninguna oferta alcanza el umbral mínimo ({summary.fit_threshold})."
         )
-        parts.append(f"<div class='jh-banner'>{html.escape(empty)}</div>")
+        parts.append(
+            f"<div class='jh-banner'><strong>Búsqueda completada.</strong> "
+            f"{html.escape(empty)}</div>"
+        )
     else:
         for fit in result.offers:
             parts.append(_render_offer_card(fit))
@@ -202,7 +227,7 @@ def _render_summary_block(summary: SelectionSummary) -> str:
 def _render_offer_card(fit: OfferFit) -> str:
     offer = fit.offer
     modality = _MODALITY_LABELS.get(offer.modality, offer.modality.value)
-    url = html.escape(offer.url, quote=True)
+    safe_href = safe_offer_href(offer.url)
     title = html.escape(offer.title)
     company = html.escape(offer.company)
     location = html.escape(offer.location)
@@ -233,11 +258,23 @@ def _render_offer_card(fit: OfferFit) -> str:
         f"<h3>{title}</h3>"
         f"<div class='jh-meta'>{company} · {location} · {html.escape(modality)}</div>"
         f"<div class='jh-score-total'>Puntuación total: {fit.score} / 100</div>"
-        f"<p><a href='{url}' target='_blank' rel='noopener noreferrer'>"
-        "Ver oferta original</a></p>"
+        f"{_render_offer_link(safe_href)}"
         f"{dims_html}"
         f"{explanation}{strengths}{gaps}"
         "</div>"
+    )
+
+
+def _render_offer_link(safe_href: str | None) -> str:
+    if safe_href is None:
+        return (
+            "<p class='jh-muted'>Enlace no disponible "
+            "(URL no segura o no permitida).</p>"
+        )
+    escaped = html.escape(safe_href, quote=True)
+    return (
+        f"<p><a href='{escaped}' target='_blank' rel='noopener noreferrer'>"
+        "Ver oferta original</a></p>"
     )
 
 

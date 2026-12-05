@@ -8,6 +8,8 @@ from enum import StrEnum
 from pathlib import Path
 
 from job_helper.application.daily_offer_selection import (
+    RUN_RESULT_COMPLETED,
+    RUN_RESULT_COMPLETED_EMPTY,
     RUN_RESULT_FAILED,
     DailySelectionIncompleteError,
     DailySelectionResult,
@@ -26,14 +28,23 @@ from job_helper.application.notebook_environment import (
     EnvironmentReport,
 )
 from job_helper.application.notebook_errors import user_message_for_exception
+from job_helper.application.notebook_execution import run_notebook_worker_task
+from job_helper.application.notebook_linkedin import NotebookLinkedInManualResult
 from job_helper.application.notebook_presenter import (
     build_selection_summary,
     render_environment_html,
+    render_info_html,
+    render_loading_html,
     render_selection_html,
 )
-from job_helper.application.notebook_run_log import read_last_run_result
+from job_helper.application.notebook_run_log import (
+    count_run_log_entries,
+    read_run_result_after,
+)
+from job_helper.application.notebook_sandbox import reset_notebook_test_data
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
+from job_helper.application.project_root import find_project_root, resolve_project_path
 from job_helper.application.run_brake import (
     RiskDetectedError,
     RunBrake,
@@ -46,7 +57,10 @@ from job_helper.domain.criteria import Criteria
 from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
 from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
 from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
-from job_helper.infrastructure.browser.chrome_session import ChromeSession
+from job_helper.infrastructure.browser.chrome_session import (
+    ChromeSession,
+    chrome_is_available,
+)
 from job_helper.infrastructure.browser.linkedin_offer_source import (
     build_linkedin_offer_source,
 )
@@ -72,10 +86,10 @@ class NotebookExecutionMode(StrEnum):
     HABITUAL = "habitual"
 
 
-NOTEBOOK_TEST_DATA_DIR = Path("data/notebook-prueba")
-NOTEBOOK_TEST_FIXTURES = Path("tests/fixtures/linkedin")
-NOTEBOOK_TEST_CRITERIA = Path("tests/fixtures/criteria-backend-madrid.yaml")
-NOTEBOOK_TEST_PROFILE = Path("profile.example.md")
+NOTEBOOK_TEST_DATA_REL = Path("data/notebook-prueba")
+NOTEBOOK_TEST_FIXTURES_REL = Path("tests/fixtures/linkedin")
+NOTEBOOK_TEST_CRITERIA_REL = Path("tests/fixtures/criteria-backend-madrid.yaml")
+NOTEBOOK_TEST_PROFILE_REL = Path("profile.example.md")
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,12 +100,14 @@ class NotebookExecutionView:
     run_result: str | None
     error_message: str | None
     partial: bool
+    run_result_from_current_execution: bool
 
 
 @dataclass(slots=True)
 class JobHelperApp:
     """Punto de entrada: carga datos locales y ejecuta la selección diaria."""
 
+    project_root: Path
     criteria_path: Path
     profile_path: Path
     data_dir: Path
@@ -133,7 +149,7 @@ class JobHelperApp:
             offer_memory = self._offer_memory()
             fit_explainer = open_fit_explainer()
             session = ChromeSession(
-                profile_dir=Path(".job-helper/chrome-profile"),
+                profile_dir=self.project_root / ".job-helper/chrome-profile",
                 port_file=self.data_dir / "chrome-port",
             )
             run_outcome: DailySelectionRun | None = None
@@ -250,7 +266,10 @@ class JobHelperApp:
         recovery_path: Path,
     ) -> DailySelectionResult:
         """Modo fichero: sin red; Groq y Mem0 desactivados explícitamente."""
-        root = self.fixtures_root or Path("tests/fixtures/linkedin")
+        root = self.fixtures_root or resolve_project_path(
+            NOTEBOOK_TEST_FIXTURES_REL,
+            project_root=self.project_root,
+        )
         source = build_file_offer_source(root)
         offer_memory: OfferMemory = NullOfferMemory()
         fit_explainer: FitExplainer | None = None
@@ -289,8 +308,9 @@ class JobHelperApp:
         optional_names = {
             "Groq (explicaciones)",
             "Mem0 y Qdrant",
-            "Google Chrome",
         }
+        if self.offer_source_mode is OfferSourceMode.FILE:
+            optional_names.add("Google Chrome")
         required_ok = all(
             item.health
             in {
@@ -316,28 +336,92 @@ class JobHelperApp:
 
     def run_daily_selection_notebook(self) -> NotebookExecutionView:
         """Ejecuta la selección y devuelve un resultado seguro para mostrar en HTML."""
+        return run_notebook_worker_task(self._run_daily_selection_notebook_impl)
+
+    def _run_daily_selection_notebook_impl(self) -> NotebookExecutionView:
+        log_path = self.data_dir / "runs.jsonl"
+        entries_before = count_run_log_entries(log_path)
         try:
             result = self.run_daily_selection()
         except DailySelectionIncompleteError as exc:
-            run_result = read_last_run_result(self.data_dir / "runs.jsonl")
+            run_result, from_current = _notebook_run_result(
+                log_path=log_path,
+                entries_before=entries_before,
+                result=exc.selection,
+                execution_failed=False,
+            )
             return NotebookExecutionView(
                 result=exc.selection,
                 run_result=run_result,
                 error_message=user_message_for_exception(exc),
                 partial=True,
+                run_result_from_current_execution=from_current,
             )
         except Exception as exc:
+            run_result, from_current = _notebook_run_result(
+                log_path=log_path,
+                entries_before=entries_before,
+                result=None,
+                execution_failed=True,
+            )
             return NotebookExecutionView(
                 result=None,
-                run_result=read_last_run_result(self.data_dir / "runs.jsonl"),
+                run_result=run_result,
                 error_message=user_message_for_exception(exc),
                 partial=False,
+                run_result_from_current_execution=from_current,
             )
+        run_result, from_current = _notebook_run_result(
+            log_path=log_path,
+            entries_before=entries_before,
+            result=result,
+            execution_failed=False,
+        )
         return NotebookExecutionView(
             result=result,
-            run_result=read_last_run_result(self.data_dir / "runs.jsonl"),
+            run_result=run_result,
             error_message=None,
             partial=False,
+            run_result_from_current_execution=from_current,
+        )
+
+    def notebook_linkedin_manual_login(self) -> NotebookLinkedInManualResult:
+        """Abre Chrome visible; no automatiza LinkedIn ni quita bloqueos."""
+        if not chrome_is_available():
+            return NotebookLinkedInManualResult(
+                message=(
+                    "No se encontró Google Chrome. Instálalo antes de iniciar sesión "
+                    "en LinkedIn."
+                ),
+                execution_blocked=False,
+            )
+        blocker = FileRunBlocker(self.data_dir / "run-block")
+        execution_blocked = blocker.blocked()
+
+        def _open_chrome() -> None:
+            session = ChromeSession(
+                profile_dir=self.project_root / ".job-helper/chrome-profile",
+                port_file=self.data_dir / "chrome-port",
+            )
+            session.first_login()
+
+        run_notebook_worker_task(_open_chrome)
+
+        if execution_blocked:
+            return NotebookLinkedInManualResult(
+                message=(
+                    "Puedes revisar la sesión o las verificaciones en Chrome. La "
+                    "ejecución automática sigue bloqueada hasta que borres "
+                    "manualmente el fichero run-block si procede."
+                ),
+                execution_blocked=True,
+            )
+        return NotebookLinkedInManualResult(
+            message=(
+                "Chrome se cerró. Si iniciaste sesión en LinkedIn, puedes ejecutar la "
+                "selección en modo habitual."
+            ),
+            execution_blocked=False,
         )
 
     def notebook_environment_html(self) -> str:
@@ -520,17 +604,28 @@ class JobHelperApp:
         )
         items = [groq, mem0]
         if self.offer_source_mode is OfferSourceMode.LINKEDIN:
-            items.append(
-                ComponentStatus(
-                    name="Google Chrome",
-                    health=ComponentHealth.OK,
-                    detail=(
-                        "Modo habitual: se necesita Chrome instalado y sesión de "
-                        "LinkedIn en el perfil dedicado (.job-helper/chrome-profile)."
-                    ),
-                )
-            )
+            items.append(self._check_chrome_component())
         return items
+
+    def _check_chrome_component(self) -> ComponentStatus:
+        name = "Google Chrome"
+        if chrome_is_available():
+            return ComponentStatus(
+                name=name,
+                health=ComponentHealth.OK,
+                detail=(
+                    "Chrome detectado. Sesión de LinkedIn en "
+                    f"«{self.project_root / '.job-helper/chrome-profile'}»."
+                ),
+            )
+        return ComponentStatus(
+            name=name,
+            health=ComponentHealth.MISCONFIGURED,
+            detail=(
+                "No se encontró Google Chrome en las rutas habituales de Windows. "
+                "Instálalo antes de ejecutar el modo habitual."
+            ),
+        )
 
     def _score_store(self) -> OfferScoreStore:
         return SqliteOfferScoreStore(self.data_dir / "offer-scores.sqlite")
@@ -544,24 +639,48 @@ def _try_finish_run(brake: RunBrake, *, result: str) -> None:
         brake.finish(result=result)
 
 
-def build_app_for_notebook_mode(mode: NotebookExecutionMode | str) -> JobHelperApp:
+def notebook_loading_html(message: str = "Ejecutando búsqueda…") -> str:
+    return render_loading_html(message=message)
+
+
+def notebook_info_html(message: str) -> str:
+    return render_info_html(message)
+
+
+def reset_notebook_prueba_data(
+    *,
+    project_root: Path | None = None,
+) -> Path:
+    """Reinicia solo el almacén del modo prueba (``data/notebook-prueba``)."""
+    root = project_root or find_project_root()
+    return reset_notebook_test_data(project_root=root)
+
+
+def build_app_for_notebook_mode(
+    mode: NotebookExecutionMode | str,
+    *,
+    project_root: Path | None = None,
+) -> JobHelperApp:
     """Construye la aplicación según el modo elegido en el notebook."""
     resolved = (
         mode if isinstance(mode, NotebookExecutionMode) else NotebookExecutionMode(mode)
     )
+    root = project_root or find_project_root()
     if resolved is NotebookExecutionMode.PRUEBA:
         return build_app(
+            project_root=root,
             offer_source_mode=OfferSourceMode.FILE,
-            fixtures_root=NOTEBOOK_TEST_FIXTURES,
-            criteria_path=NOTEBOOK_TEST_CRITERIA,
-            profile_path=NOTEBOOK_TEST_PROFILE,
-            data_dir=NOTEBOOK_TEST_DATA_DIR,
+            fixtures_root=NOTEBOOK_TEST_FIXTURES_REL,
+            criteria_path=NOTEBOOK_TEST_CRITERIA_REL,
+            profile_path=NOTEBOOK_TEST_PROFILE_REL,
+            data_dir=NOTEBOOK_TEST_DATA_REL,
         )
-    return build_app()
+    return build_app(project_root=root)
 
 
 def build_app(
     *,
+    project_root: Path | None = None,
     criteria_path: Path | str = Path("criteria.yaml"),
     profile_path: Path | str = Path("profile.md"),
     data_dir: Path | str = Path("data"),
@@ -569,16 +688,41 @@ def build_app(
     fixtures_root: Path | str | None = None,
 ) -> JobHelperApp:
     """Construye la aplicación con rutas locales por defecto."""
+    root = project_root or find_project_root()
     resolved_mode = (
         offer_source_mode
         if isinstance(offer_source_mode, OfferSourceMode)
         else OfferSourceMode(offer_source_mode)
     )
-    resolved_fixtures = Path(fixtures_root) if fixtures_root is not None else None
+    resolved_fixtures = (
+        resolve_project_path(fixtures_root, project_root=root)
+        if fixtures_root is not None
+        else None
+    )
     return JobHelperApp(
-        criteria_path=Path(criteria_path),
-        profile_path=Path(profile_path),
-        data_dir=Path(data_dir),
+        project_root=root,
+        criteria_path=resolve_project_path(criteria_path, project_root=root),
+        profile_path=resolve_project_path(profile_path, project_root=root),
+        data_dir=resolve_project_path(data_dir, project_root=root),
         offer_source_mode=resolved_mode,
         fixtures_root=resolved_fixtures,
     )
+
+
+def _notebook_run_result(
+    *,
+    log_path: Path,
+    entries_before: int,
+    result: DailySelectionResult | None,
+    execution_failed: bool,
+) -> tuple[str, bool]:
+    logged = read_run_result_after(log_path, entries_before)
+    if logged is not None:
+        return logged, True
+    if execution_failed:
+        return RUN_RESULT_FAILED, False
+    if result is None:
+        return RUN_RESULT_FAILED, False
+    if result.has_offers:
+        return RUN_RESULT_COMPLETED, False
+    return RUN_RESULT_COMPLETED_EMPTY, False

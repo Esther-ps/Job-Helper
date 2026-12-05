@@ -150,9 +150,14 @@ En el navegador, abre `notebooks/daily_shortlist.ipynb`. Ejecuta las celdas en o
 | --- | --- |
 | Comprobación del entorno | Valida `profile.md`, `criteria.yaml`, SQLite, bloqueos y estado de Groq/Mem0. |
 | Modo **Prueba** | Ofertas ficticias en JSON, carpeta `data/notebook-prueba`, sin red ni Groq/Mem0. |
-| Modo **Habitual** | Igual que la ejecución con LinkedIn (Chrome + Playwright) cuando proceda; respeta `run-block` y límites. |
+| Modo **Habitual** | Usa el mismo `data/` que la terminal (SQLite, `runs.jsonl`, bloqueos). Exige Chrome instalado antes de ejecutar. |
+| Reiniciar datos de prueba | Botón en el notebook: borra solo `data/notebook-prueba` sin tocar tus datos reales. |
+| Sesión LinkedIn | Botón **Iniciar o revisar sesión en LinkedIn**: abre Chrome con el perfil dedicado; inicio manual, sin automatizar el portal. Con `run-block` activo puedes revisar la sesión, pero la búsqueda automática sigue bloqueada. |
+| Chrome desde Jupyter | La selección habitual y Playwright se ejecutan en un hilo dedicado para no chocar con el kernel de Jupyter. |
 
-El notebook no guarda ofertas reales ni datos personales al versionarse: solo muestra resultados en la sesión.
+Las rutas se resuelven desde la raíz del repositorio aunque Jupyter arranque en otra carpeta.
+
+El notebook versionado no incluye salidas guardadas; antes de commitear, no guardes celdas con ofertas reales visibles (usa **Cell → All Output → Clear** si hace falta).
 
 Para modo habitual con Groq o Mem0, arranca Jupyter con variables cargadas, por ejemplo:
 
