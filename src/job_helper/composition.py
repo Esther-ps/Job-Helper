@@ -129,7 +129,7 @@ class JobHelperApp:
                     session.close()
                 except Exception as exc:
                     close_error = exc
-                if run_outcome is not None:
+                if run_outcome is not None and brake.is_run_active():
                     logged_result = (
                         RUN_RESULT_FAILED
                         if close_error is not None
@@ -139,8 +139,10 @@ class JobHelperApp:
                         _try_finish_run(brake, result=logged_result)
                     except RunPersistenceError as exc:
                         finish_error = exc
-                elif run_error is not None and not isinstance(
-                    run_error, RiskDetectedError
+                elif (
+                    run_error is not None
+                    and not isinstance(run_error, RiskDetectedError)
+                    and brake.is_run_active()
                 ):
                     try:
                         _try_finish_run(brake, result=RUN_RESULT_FAILED)
@@ -178,9 +180,11 @@ class JobHelperApp:
 
     def load_recovered_selection(self) -> DailySelectionResult | None:
         score_store = self._score_store()
-        snapshot = load_recovery_snapshot(
-            self.data_dir / "daily-selection-recovery.json"
-        )
+        snapshot = score_store.load_recovery_snapshot()
+        if snapshot is None:
+            snapshot = load_recovery_snapshot(
+                self.data_dir / "daily-selection-recovery.json"
+            )
         if snapshot is None:
             return None
         criteria = self.load_criteria()
@@ -232,7 +236,8 @@ class JobHelperApp:
 
 
 def _try_finish_run(brake: RunBrake, *, result: str) -> None:
-    brake.finish(result=result)
+    if brake.is_run_active():
+        brake.finish(result=result)
 
 
 def build_app(

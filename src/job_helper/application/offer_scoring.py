@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from job_helper.application.fit_explainer import FitExplainer
 from job_helper.application.fit_explanation_sanitizer import sanitize_fit_explanation
 from job_helper.application.offer_memory import OfferMemory
@@ -9,6 +11,7 @@ from job_helper.application.offer_score_store import OfferScoreStore
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.offer_fit import (
+    ExplanationFieldStatuses,
     ExplanationStatus,
     OfferFit,
     build_offer_fit,
@@ -50,6 +53,14 @@ class OfferScoreStoreError(Exception):
             self.__cause__ = cause
 
 
+@dataclass(frozen=True, slots=True)
+class ScoreOffersResult:
+    """Lote puntuado en la ejecución y ofertas que superan el umbral."""
+
+    above_threshold: tuple[OfferFit, ...]
+    batch: tuple[OfferFit, ...]
+
+
 def score_offers(
     *,
     offers: tuple[JobOffer, ...],
@@ -58,8 +69,9 @@ def score_offers(
     score_store: OfferScoreStore,
     offer_memory: OfferMemory,
     fit_explainer: FitExplainer | None = None,
-) -> tuple[OfferFit, ...]:
-    """Puntúa con reglas de dominio, persiste y devuelve las que pasan el umbral."""
+    persist: bool = True,
+) -> ScoreOffersResult:
+    """Puntúa con reglas de dominio, persiste opcionalmente y filtra por umbral."""
     try:
         known = score_store.seen_ids()
     except DomainError:
@@ -84,7 +96,13 @@ def score_offers(
             criteria=criteria,
             profile_text=profile_text,
         )
-        explanation, strengths, unmet, explanation_status = _explain_offer(
+        (
+            explanation,
+            strengths,
+            unmet,
+            explanation_status,
+            explanation_fields,
+        ) = _explain_offer(
             offer,
             criteria=criteria,
             profile_text=profile_text,
@@ -101,18 +119,21 @@ def score_offers(
             unmet_requirements=unmet,
             fit_threshold=fit_threshold,
             explanation_status=explanation_status,
+            explanation_fields=explanation_fields,
         )
         pending.append(fit)
 
-    try:
-        score_store.put_all(tuple(pending))
-    except DomainError:
-        raise
-    except Exception as cause:
-        raise OfferScoreStoreError(
-            message="No se pudo guardar la puntuación de la oferta.",
-            cause=cause,
-        ) from cause
+    batch = tuple(pending)
+    if persist and batch:
+        try:
+            score_store.put_all(batch)
+        except DomainError:
+            raise
+        except Exception as cause:
+            raise OfferScoreStoreError(
+                message="No se pudo guardar la puntuación de la oferta.",
+                cause=cause,
+            ) from cause
 
     for fit in pending:
         try:
@@ -122,7 +143,8 @@ def score_offers(
         except Exception:
             pass
 
-    return _finalize_scored(pending, fit_threshold)
+    above = _finalize_scored(pending, fit_threshold)
+    return ScoreOffersResult(above_threshold=above, batch=batch)
 
 
 def _finalize_scored(
@@ -142,9 +164,16 @@ def _explain_offer(
     profile_text: str,
     domain_score: int,
     fit_explainer: FitExplainer | None,
-) -> tuple[str, tuple[str, ...], tuple[str, ...], ExplanationStatus]:
+) -> tuple[
+    str,
+    tuple[str, ...],
+    tuple[str, ...],
+    ExplanationStatus,
+    ExplanationFieldStatuses,
+]:
     if fit_explainer is None:
-        return "", (), (), ExplanationStatus.NOT_EVALUATED
+        fields = ExplanationFieldStatuses.uniform(ExplanationStatus.NOT_EVALUATED)
+        return "", (), (), ExplanationStatus.NOT_EVALUATED, fields
     try:
         explained = fit_explainer.explain(
             offer,
@@ -155,7 +184,8 @@ def _explain_offer(
     except DomainError:
         raise
     except Exception:
-        return "", (), (), ExplanationStatus.NOT_EVALUATED
+        fields = ExplanationFieldStatuses.uniform(ExplanationStatus.NOT_EVALUATED)
+        return "", (), (), ExplanationStatus.NOT_EVALUATED, fields
     safe = sanitize_fit_explanation(
         explained,
         offer_description=offer.description,
@@ -166,4 +196,5 @@ def _explain_offer(
         safe.strengths,
         safe.unmet_requirements,
         safe.status,
+        safe.field_statuses,
     )

@@ -35,7 +35,12 @@ from job_helper.domain.criteria import (
     SearchCriteria,
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.offer_fit import ExplanationStatus, OfferFit, build_offer_fit
+from job_helper.domain.offer_fit import (
+    ExplanationFieldStatuses,
+    ExplanationStatus,
+    OfferFit,
+    build_offer_fit,
+)
 from job_helper.domain.offer_scoring import score_offer
 from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
 
@@ -173,7 +178,13 @@ class FakeOfferScoreStore:
             raise OSError("write failed")
         self._records[offer_id] = fit
 
-    def put_all(self, fits: tuple[OfferFit, ...]) -> None:
+    def put_all(
+        self,
+        fits: tuple[OfferFit, ...],
+        *,
+        recovery=None,
+    ) -> None:
+        del recovery
         snapshot = dict(self._records)
         calls_before = list(self.put_calls)
         try:
@@ -183,6 +194,9 @@ class FakeOfferScoreStore:
             self._records = snapshot
             self.put_calls = calls_before
             raise
+
+    def load_recovery_snapshot(self):
+        return None
 
 
 class FailingReadStore:
@@ -204,9 +218,13 @@ class FailingReadStore:
     def put(self, fit: OfferFit) -> None:
         del fit
 
-    def put_all(self, fits: tuple[OfferFit, ...]) -> None:
+    def put_all(self, fits: tuple[OfferFit, ...], *, recovery=None) -> None:
+        del recovery
         for fit in fits:
             self.put(fit)
+
+    def load_recovery_snapshot(self):
+        return None
 
 
 class FakeRunBlocker:
@@ -522,6 +540,9 @@ def test_format_shows_none_when_explanation_was_evaluated_empty() -> None:
         unmet_requirements=(),
         fit_threshold=criteria.limits.fit_threshold,
         explanation_status=ExplanationStatus.EVALUATED,
+        explanation_fields=ExplanationFieldStatuses.uniform(
+            ExplanationStatus.EVALUATED
+        ),
     )
     text = format_daily_selection(fit)
     assert "  (ninguno)" in text
@@ -540,6 +561,10 @@ def test_format_includes_required_fields() -> None:
         strengths=("Python",),
         unmet_requirements=("k8s",),
         fit_threshold=criteria.limits.fit_threshold,
+        explanation_status=ExplanationStatus.EVALUATED,
+        explanation_fields=ExplanationFieldStatuses.uniform(
+            ExplanationStatus.EVALUATED
+        ),
     )
     text = format_daily_selection(fit)
     assert card.title in text

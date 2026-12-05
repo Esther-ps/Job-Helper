@@ -7,7 +7,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from job_helper.application.daily_selection_recovery import save_recovery_snapshot
+from job_helper.application.daily_selection_recovery import (
+    build_recovery_snapshot,
+    write_recovery_snapshot_file,
+)
 from job_helper.application.fit_explainer import FitExplainer
 from job_helper.application.offer_collection import (
     OfferCollectionQuotaExceeded,
@@ -147,19 +150,16 @@ def run_daily_offer_selection(
             between_steps=between_steps,
             step_sleep=step_sleep,
         )
-        fits = score_offers(
+        scored = score_offers(
             offers=offers,
             criteria=criteria,
             profile_text=profile_text,
             score_store=score_store,
             offer_memory=offer_memory,
             fit_explainer=fit_explainer,
+            persist=False,
         )
-        selection = limit_daily_selection(fits)
-        run_result = resolve_run_result(
-            selection=selection,
-            quota_partial=quota_partial,
-        )
+        selection = limit_daily_selection(scored.above_threshold)
         empty_message = (
             ""
             if selection
@@ -169,12 +169,28 @@ def run_daily_offer_selection(
             offers=selection,
             empty_message=empty_message,
         )
-        if recovery_path is not None:
-            save_recovery_snapshot(
-                recovery_path,
-                offers=selection_result.offers,
-                fit_threshold=criteria.limits.fit_threshold,
-            )
+        recovery = build_recovery_snapshot(
+            offers=selection_result.offers,
+            fit_threshold=criteria.limits.fit_threshold,
+        )
+        try:
+            score_store.put_all(scored.batch, recovery=recovery)
+        except DomainError:
+            raise
+        except Exception as cause:
+            raise OfferScoreStoreError(
+                message="No se pudo guardar la puntuación de la oferta.",
+                cause=cause,
+            ) from cause
+        run_result = resolve_run_result(
+            selection=selection,
+            quota_partial=quota_partial,
+        )
+        if recovery_path is not None and recovery is not None:
+            try:
+                write_recovery_snapshot_file(recovery_path, recovery)
+            except OSError:
+                pass
         if finalize_run:
             return selection_result
         return DailySelectionRun(selection=selection_result, run_result=run_result)
@@ -214,10 +230,9 @@ def _collect_with_quota_recovery(
 
 
 def _finish_run(brake: RunBrake, *, result: str) -> None:
-    try:
-        brake.finish(result=result)
-    except RuntimeError:
+    if not brake.is_run_active():
         return
+    brake.finish(result=result)
 
 
 def format_daily_selection(fit: OfferFit) -> str:
@@ -244,24 +259,16 @@ def format_daily_selection(fit: OfferFit) -> str:
 def _format_explanation_fields(
     fit: OfferFit,
 ) -> tuple[str, str, str]:
-    status = fit.explanation_status
-    if status is ExplanationStatus.NOT_EVALUATED:
-        return "  (sin evaluar)", "  (sin evaluar)", "(sin evaluar)"
-    if status is ExplanationStatus.REJECTED:
-        return (
-            "  (descartada por validación)",
-            "  (descartada por validación)",
-            "(descartada por validación)",
-        )
-    strength_lines = _format_list_field(
-        fit.strengths,
-        status=status,
+    fields = fit.explanation_fields
+    explanation = _format_text_field(
+        fit.explanation,
+        status=fields.explanation,
     )
+    strength_lines = _format_list_field(fit.strengths, status=fields.strengths)
     gap_lines = _format_list_field(
         fit.unmet_requirements,
-        status=status,
+        status=fields.unmet_requirements,
     )
-    explanation = _format_text_field(fit.explanation, status=status)
     return strength_lines, gap_lines, explanation
 
 
@@ -270,6 +277,10 @@ def _format_list_field(
     *,
     status: ExplanationStatus,
 ) -> str:
+    if status is ExplanationStatus.NOT_EVALUATED:
+        return "  (sin evaluar)"
+    if status is ExplanationStatus.REJECTED:
+        return "  (descartada por validación)"
     if items:
         return "\n".join(f"  - {item}" for item in items)
     if status is ExplanationStatus.PARTIALLY_REJECTED:
@@ -278,6 +289,10 @@ def _format_list_field(
 
 
 def _format_text_field(value: str, *, status: ExplanationStatus) -> str:
+    if status is ExplanationStatus.NOT_EVALUATED:
+        return "(sin evaluar)"
+    if status is ExplanationStatus.REJECTED:
+        return "(descartada por validación)"
     cleaned = value.strip()
     if cleaned:
         return cleaned

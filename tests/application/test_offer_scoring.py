@@ -207,7 +207,8 @@ class FakeOfferScoreStore:
                 skip.add(linkedin_id)
         return frozenset(skip)
 
-    def put_all(self, fits: tuple) -> None:
+    def put_all(self, fits: tuple, *, recovery=None) -> None:
+        del recovery
         snapshot = dict(self._records)
         calls_before = list(self.put_calls)
         try:
@@ -217,6 +218,9 @@ class FakeOfferScoreStore:
             self._records = snapshot
             self.put_calls = calls_before
             raise
+
+    def load_recovery_snapshot(self):
+        return None
 
     def seen_ids(self) -> frozenset[str]:
         if self._fail_seen_ids:
@@ -265,7 +269,7 @@ def _run(
         score_store=score_store,
         offer_memory=offer_memory,
         fit_explainer=fit_explainer,
-    )
+    ).above_threshold
 
 
 def test_score_offers_returns_score_explanation_strengths_and_gaps() -> None:

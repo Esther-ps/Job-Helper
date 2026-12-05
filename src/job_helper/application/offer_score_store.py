@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
+from job_helper.application.recovery_snapshot import RecoverySelectionSnapshot
 from job_helper.domain.model import DomainModel
 from job_helper.domain.offer_fit import (
+    ExplanationFieldStatuses,
     ExplanationStatus,
     OfferDimensionScores,
     OfferFit,
@@ -21,7 +23,8 @@ class OfferScoreRecord(DomainModel):
     explanation: str
     strengths: tuple[str, ...]
     unmet_requirements: tuple[str, ...]
-    explanation_status: ExplanationStatus = ExplanationStatus.EVALUATED
+    explanation_status: ExplanationStatus = ExplanationStatus.NOT_EVALUATED
+    explanation_fields: ExplanationFieldStatuses | None = None
     criteria_fingerprint: str = ""
 
 
@@ -33,7 +36,14 @@ class OfferScoreStore(Protocol):
 
     def put(self, fit: OfferFit) -> None: ...
 
-    def put_all(self, fits: tuple[OfferFit, ...]) -> None: ...
+    def put_all(
+        self,
+        fits: tuple[OfferFit, ...],
+        *,
+        recovery: RecoverySelectionSnapshot | None = None,
+    ) -> None: ...
+
+    def load_recovery_snapshot(self) -> RecoverySelectionSnapshot | None: ...
 
     def record_exclusion(
         self,

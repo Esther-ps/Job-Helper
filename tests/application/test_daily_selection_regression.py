@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from tests.uniform_dimension_scores import uniform_dimension_scores
@@ -285,6 +288,7 @@ def test_sanitizer_marks_rejected_and_partial_explanations() -> None:
             unmet_requirements=partial.unmet_requirements,
             fit_threshold=70,
             explanation_status=partial.status,
+            explanation_fields=partial.field_statuses,
         )
     )
     assert "kubernetes" in text
@@ -340,6 +344,112 @@ def test_recovery_file_written_and_reloadable(
         assert len(recovered.offers) == len(result.offers)
 
 
+def test_recovery_persisted_in_sqlite_when_file_mirror_fails(
+    tmp_path: Path,
+    regression_criteria,
+    profile_text: str,
+) -> None:
+    data_dir = tmp_path / "data"
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures" / "linkedin"
+    app = build_app(
+        criteria_path=tmp_path / "criteria.yaml",
+        profile_path=tmp_path / "profile.md",
+        data_dir=data_dir,
+        offer_source_mode=OfferSourceMode.FILE,
+        fixtures_root=fixtures,
+    )
+    tmp_path.joinpath("criteria.yaml").write_text(
+        (
+            Path(__file__).resolve().parents[1]
+            / "fixtures"
+            / "criteria-backend-madrid.yaml"
+        ).read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    tmp_path.joinpath("profile.md").write_text(profile_text, encoding="utf-8")
+    with patch(
+        "job_helper.application.daily_offer_selection.write_recovery_snapshot_file",
+        side_effect=OSError("mirror failed"),
+    ):
+        result = app.run_daily_selection()
+    if not result.has_offers:
+        pytest.skip("sin ofertas en fixtures para esta comprobación")
+    store = SqliteOfferScoreStore(data_dir / "offer-scores.sqlite")
+    assert store.load_recovery_snapshot() is not None
+    recovered = app.load_recovered_selection()
+    assert recovered is not None
+    assert len(recovered.offers) == len(result.offers)
+
+
+def test_subprocess_cannot_acquire_run_lock_held_by_parent(tmp_path: Path) -> None:
+    lock_path = tmp_path / "run.lock"
+    holder = FileRunLock(lock_path)
+    holder.acquire()
+    try:
+        lock_repr = repr(str(lock_path))
+        script = f"""
+from pathlib import Path
+from job_helper.infrastructure.storage.run_lock import FileRunLock
+from job_helper.application.run_lock import RunLockError
+
+try:
+    FileRunLock(Path({lock_repr})).acquire()
+except RunLockError:
+    raise SystemExit(0)
+raise SystemExit(1)
+"""
+        repo_root = Path(__file__).resolve().parents[2]
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert completed.returncode == 0
+    finally:
+        holder.release()
+
+
+def test_legacy_empty_explanation_not_reported_as_evaluated(tmp_path: Path) -> None:
+    db = tmp_path / "scores.sqlite"
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            """
+            CREATE TABLE offer_scores (
+                linkedin_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                score INTEGER NOT NULL,
+                dimension_scores TEXT NOT NULL,
+                explanation TEXT NOT NULL,
+                strengths TEXT NOT NULL,
+                unmet_requirements TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                criteria_fingerprint TEXT NOT NULL DEFAULT '',
+                explanation_status TEXT NOT NULL DEFAULT 'evaluated',
+                explanation_fields TEXT NOT NULL DEFAULT '{}'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO offer_scores (
+                linkedin_id, status, score, dimension_scores, explanation,
+                strengths, unmet_requirements, updated_at, explanation_status
+            ) VALUES (
+                'legacy', 'seen', 80, '{}', '', '[]', '[]',
+                '2026-01-01T00:00:00+00:00', 'evaluated'
+            )
+            """
+        )
+        conn.commit()
+    store = SqliteOfferScoreStore(db)
+    record = store.get("legacy")
+    assert record is not None
+    assert record.explanation_status is ExplanationStatus.NOT_EVALUATED
+
+
 def test_score_offers_survives_groq_explainer_failure(
     regression_criteria,
     profile_text: str,
@@ -352,7 +462,7 @@ def test_score_offers_survives_groq_explainer_failure(
             del offer, criteria, profile_text, score
             raise RuntimeError("groq down")
 
-    fits = score_offers(
+    scored = score_offers(
         offers=(_basic_card("plain"),),
         criteria=regression_criteria,
         profile_text=profile_text,
@@ -360,8 +470,10 @@ def test_score_offers_survives_groq_explainer_failure(
         offer_memory=NullOfferMemory(),
         fit_explainer=BrokenExplainer(),
     )
-    assert len(fits) == 1
-    assert fits[0].explanation_status is ExplanationStatus.NOT_EVALUATED
+    assert len(scored.above_threshold) == 1
+    assert (
+        scored.above_threshold[0].explanation_status is ExplanationStatus.NOT_EVALUATED
+    )
 
 
 class _NoBlocker:

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from pydantic import Field
+
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.model import DomainModel
 from job_helper.shared.errors import fail
@@ -22,6 +24,22 @@ class ExplanationStatus(StrEnum):
     REJECTED = "rejected"
     PARTIALLY_REJECTED = "partially_rejected"
     EVALUATED = "evaluated"
+
+
+class ExplanationFieldStatuses(DomainModel):
+    """Estado de presentación por apartado de la explicación Groq."""
+
+    explanation: ExplanationStatus = ExplanationStatus.EVALUATED
+    strengths: ExplanationStatus = ExplanationStatus.EVALUATED
+    unmet_requirements: ExplanationStatus = ExplanationStatus.EVALUATED
+
+    @classmethod
+    def uniform(cls, status: ExplanationStatus) -> ExplanationFieldStatuses:
+        return cls(
+            explanation=status,
+            strengths=status,
+            unmet_requirements=status,
+        )
 
 
 class OfferDimensionScores(DomainModel):
@@ -43,7 +61,12 @@ class OfferFit(DomainModel):
     strengths: tuple[str, ...]
     unmet_requirements: tuple[str, ...]
     status: OfferScoreStatus
-    explanation_status: ExplanationStatus = ExplanationStatus.EVALUATED
+    explanation_status: ExplanationStatus = ExplanationStatus.NOT_EVALUATED
+    explanation_fields: ExplanationFieldStatuses = Field(
+        default_factory=lambda: ExplanationFieldStatuses.uniform(
+            ExplanationStatus.NOT_EVALUATED
+        )
+    )
 
 
 def validate_fit_score(score: int) -> None:
@@ -73,7 +96,8 @@ def build_offer_fit(
     strengths: tuple[str, ...],
     unmet_requirements: tuple[str, ...],
     fit_threshold: int,
-    explanation_status: ExplanationStatus = ExplanationStatus.EVALUATED,
+    explanation_status: ExplanationStatus = ExplanationStatus.NOT_EVALUATED,
+    explanation_fields: ExplanationFieldStatuses | None = None,
 ) -> OfferFit:
     """Construye un ``OfferFit`` validando la puntuación y asignando el estado."""
     validate_fit_score(score)
@@ -87,6 +111,8 @@ def build_offer_fit(
         unmet_requirements=unmet_requirements,
         status=resolve_offer_score_status(score, fit_threshold=fit_threshold),
         explanation_status=explanation_status,
+        explanation_fields=explanation_fields
+        or ExplanationFieldStatuses.uniform(explanation_status),
     )
 
 

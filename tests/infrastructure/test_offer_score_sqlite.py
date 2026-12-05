@@ -22,7 +22,13 @@ from job_helper.domain.criteria import (
     SearchCriteria,
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.offer_fit import OfferFit, OfferScoreStatus, build_offer_fit
+from job_helper.domain.offer_fit import (
+    ExplanationFieldStatuses,
+    ExplanationStatus,
+    OfferFit,
+    OfferScoreStatus,
+    build_offer_fit,
+)
 from job_helper.infrastructure.storage.offer_score_sqlite import SqliteOfferScoreStore
 
 _SECRET_DESCRIPTION = (
@@ -141,6 +147,10 @@ def test_sqlite_round_trip_put_get_and_seen_ids(tmp_path: Path) -> None:
         explanation="Encaje razonable sin datos de contacto.",
         strengths=("Python",),
         unmet_requirements=("kubernetes",),
+        explanation_status=ExplanationStatus.NOT_EVALUATED,
+        explanation_fields=ExplanationFieldStatuses.uniform(
+            ExplanationStatus.NOT_EVALUATED
+        ),
     )
     assert store.seen_ids() == frozenset({"job-round-trip"})
 

@@ -150,6 +150,10 @@ class RunBrake:
         """Comprueba que hay una ejecución activa antes de navegar."""
         self._require_active_run()
 
+    def is_run_active(self) -> bool:
+        """Indica si la ejecución empezó y aún no ha terminado."""
+        return self._started and not self._ended
+
     def _require_active_run(self) -> None:
         if not self._started or self._ended:
             raise RuntimeError("No hay una ejecución activa.")

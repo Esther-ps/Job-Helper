@@ -24,52 +24,82 @@ class FileRunLock:
                 "El bloqueo de ejecución ya está activo en este proceso."
             )
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        if self._path.is_file():
-            if not self._stale_lock():
+        last_error: OSError | None = None
+        for attempt in range(2):
+            handle = os.open(str(self._path), os.O_CREAT | os.O_RDWR)
+            try:
+                _lock_file(handle)
+            except OSError as exc:
+                os.close(handle)
+                last_error = exc
+                if attempt == 0 and _lock_is_stale(self._path):
+                    continue
                 raise RunLockError(
                     "Hay otra ejecución diaria en curso sobre el mismo almacén local."
-                )
-            self._path.unlink(missing_ok=True)
-        payload = json.dumps(
-            {"version": _LOCK_PAYLOAD_VERSION, "pid": os.getpid()},
-            ensure_ascii=False,
-        )
-        flags = os.O_CREAT | os.O_EXCL | os.O_RDWR
-        try:
-            handle = os.open(str(self._path), flags)
-        except FileExistsError as cause:
+                ) from exc
+            payload = json.dumps(
+                {"version": _LOCK_PAYLOAD_VERSION, "pid": os.getpid()},
+                ensure_ascii=False,
+            ).encode("utf-8")
+            os.ftruncate(handle, 0)
+            os.lseek(handle, 0, os.SEEK_SET)
+            os.write(handle, payload)
+            self._handle = handle
+            return
+        if last_error is not None:
             raise RunLockError(
                 "Hay otra ejecución diaria en curso sobre el mismo almacén local."
-            ) from cause
-        try:
-            os.write(handle, payload.encode("utf-8"))
-        except OSError:
-            os.close(handle)
-            self._path.unlink(missing_ok=True)
-            raise
-        self._handle = handle
+            ) from last_error
 
     def release(self) -> None:
         if self._handle is None:
             return
+        handle = self._handle
+        self._handle = None
         try:
-            os.close(self._handle)
+            _unlock_file(handle)
+        except OSError:
+            pass
         finally:
-            self._handle = None
-            self._path.unlink(missing_ok=True)
+            os.close(handle)
 
-    def _stale_lock(self) -> bool:
-        try:
-            raw = self._path.read_text(encoding="utf-8")
-            data = json.loads(raw)
-        except (OSError, json.JSONDecodeError):
-            return True
-        if not isinstance(data, dict):
-            return True
-        pid = data.get("pid")
-        if not isinstance(pid, int) or pid <= 0:
-            return True
-        return not _pid_alive(pid)
+
+def _lock_file(handle: int) -> None:
+    os.lseek(handle, 0, os.SEEK_SET)
+    if os.name == "nt":
+        import msvcrt
+
+        msvcrt.locking(handle, msvcrt.LK_NBLCK, 1)
+        return
+    import fcntl
+
+    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock_file(handle: int) -> None:
+    os.lseek(handle, 0, os.SEEK_SET)
+    if os.name == "nt":
+        import msvcrt
+
+        msvcrt.locking(handle, msvcrt.LK_UNLCK, 1)
+        return
+    import fcntl
+
+    fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _lock_is_stale(path: Path) -> bool:
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except (OSError, json.JSONDecodeError):
+        return True
+    if not isinstance(data, dict):
+        return True
+    pid = data.get("pid")
+    if not isinstance(pid, int) or pid <= 0:
+        return True
+    return not _pid_alive(pid)
 
 
 def _pid_alive(pid: int) -> bool:

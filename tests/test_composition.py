@@ -162,6 +162,30 @@ def test_chrome_close_failure_preserves_primary_run_error(tmp_path: Path) -> Non
     assert isinstance(exc_info.value.__cause__, OSError)
 
 
+def test_chrome_start_failure_preserves_error_without_finish_spurious(
+    tmp_path: Path,
+) -> None:
+    data_dir = tmp_path / "data"
+    app = build_app(
+        criteria_path=_fixture_criteria(tmp_path),
+        profile_path=_fixture_profile(tmp_path),
+        data_dir=data_dir,
+        offer_source_mode=OfferSourceMode.LINKEDIN,
+    )
+    with (
+        patch("job_helper.composition.open_offer_memory"),
+        patch("job_helper.composition.open_fit_explainer", return_value=None),
+        patch.object(ChromeSession, "start", side_effect=OSError("chrome missing")),
+    ):
+        with pytest.raises(OSError, match="chrome missing"):
+            app.run_daily_selection()
+    lines = (
+        data_dir.joinpath("runs.jsonl").read_text(encoding="utf-8").strip().splitlines()
+    )
+    assert len(lines) == 1
+    assert json.loads(lines[0])["result"] == RUN_RESULT_FAILED
+
+
 def test_preparation_failure_writes_failed_run_log(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
     missing_criteria = tmp_path / "no-criteria.yaml"

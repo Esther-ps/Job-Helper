@@ -8,47 +8,44 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from job_helper.application.offer_score_store import OfferScoreStore
+from job_helper.application.recovery_snapshot import (
+    RecoveryOfferSnapshot,
+    RecoverySelectionSnapshot,
+)
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.model import DomainModel
-from job_helper.domain.offer_fit import ExplanationStatus, OfferFit, OfferScoreStatus
+from job_helper.domain.offer_fit import (
+    ExplanationFieldStatuses,
+    OfferFit,
+    OfferScoreStatus,
+)
 
 
-class RecoveryOfferSnapshot(DomainModel):
-    linkedin_id: str
-    title: str
-    company: str
-    location: str
-    modality: str
-    url: str
-    score: int
-    explanation_status: ExplanationStatus
-
-
-class RecoverySelectionSnapshot(DomainModel):
-    saved_at: datetime
-    fit_threshold: int
-    offers: tuple[RecoveryOfferSnapshot, ...]
-
-
-def save_recovery_snapshot(
-    path: Path,
+def build_recovery_snapshot(
     *,
     offers: tuple[OfferFit, ...],
     fit_threshold: int,
-) -> None:
+) -> RecoverySelectionSnapshot | None:
     if not offers:
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    snapshot = RecoverySelectionSnapshot(
+        return None
+    return RecoverySelectionSnapshot(
         saved_at=datetime.now(timezone.utc),
         fit_threshold=fit_threshold,
         offers=tuple(_snapshot_offer(fit) for fit in offers),
     )
-    path.write_text(
+
+
+def write_recovery_snapshot_file(
+    path: Path,
+    snapshot: RecoverySelectionSnapshot,
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(
         json.dumps(snapshot.model_dump(mode="json"), ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    tmp.replace(path)
 
 
 def load_recovery_snapshot(path: Path) -> RecoverySelectionSnapshot | None:
@@ -87,6 +84,9 @@ def recover_selection_from_store(
             continue
         if record.score < criteria.limits.fit_threshold:
             continue
+        fields = record.explanation_fields or ExplanationFieldStatuses.uniform(
+            record.explanation_status
+        )
         offer = JobOffer(
             linkedin_id=item.linkedin_id,
             title=item.title,
@@ -110,6 +110,7 @@ def recover_selection_from_store(
                 unmet_requirements=record.unmet_requirements,
                 status=record.status,
                 explanation_status=record.explanation_status,
+                explanation_fields=fields,
             )
         )
     if not fits:

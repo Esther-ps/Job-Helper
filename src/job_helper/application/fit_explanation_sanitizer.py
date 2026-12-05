@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from job_helper.application.fit_explainer import FitExplanation
-from job_helper.domain.offer_fit import ExplanationStatus
+from job_helper.domain.offer_fit import ExplanationFieldStatuses, ExplanationStatus
 from job_helper.domain.sensitive_text import (
     contains_forbidden_sensitive_text,
     strip_control_characters,
@@ -23,6 +23,7 @@ class SanitizedFitExplanation:
     strengths: tuple[str, ...]
     unmet_requirements: tuple[str, ...]
     status: ExplanationStatus
+    field_statuses: ExplanationFieldStatuses
 
 
 def sanitize_fit_explanation(
@@ -50,9 +51,15 @@ def sanitize_fit_explanation(
         raw.unmet_requirements,
         description_sources=description_sources,
     )
-    status = _resolve_explanation_status(
+    field_statuses = _field_statuses(
         raw=raw,
+        explanation=explanation,
+        strengths=strengths,
+        unmet=unmet,
+    )
+    status = _resolve_explanation_status(
         raw_had_content=raw_had_content,
+        field_statuses=field_statuses,
         explanation=explanation,
         strengths=strengths,
         unmet=unmet,
@@ -62,13 +69,50 @@ def sanitize_fit_explanation(
         strengths=strengths,
         unmet_requirements=unmet,
         status=status,
+        field_statuses=field_statuses,
     )
+
+
+def _field_statuses(
+    *,
+    raw: FitExplanation,
+    explanation: str,
+    strengths: tuple[str, ...],
+    unmet: tuple[str, ...],
+) -> ExplanationFieldStatuses:
+    return ExplanationFieldStatuses(
+        explanation=_single_field_status(raw.explanation, explanation),
+        strengths=_list_field_status(raw.strengths, strengths),
+        unmet_requirements=_list_field_status(raw.unmet_requirements, unmet),
+    )
+
+
+def _single_field_status(raw_value: str, cleaned: str) -> ExplanationStatus:
+    if not raw_value.strip():
+        return ExplanationStatus.EVALUATED
+    if cleaned:
+        return ExplanationStatus.EVALUATED
+    return ExplanationStatus.REJECTED
+
+
+def _list_field_status(
+    raw_items: tuple[str, ...],
+    cleaned_items: tuple[str, ...],
+) -> ExplanationStatus:
+    raw_kept = [item.strip() for item in raw_items if item.strip()]
+    if not raw_kept:
+        return ExplanationStatus.EVALUATED
+    if cleaned_items:
+        if len(cleaned_items) < len(raw_kept):
+            return ExplanationStatus.PARTIALLY_REJECTED
+        return ExplanationStatus.EVALUATED
+    return ExplanationStatus.REJECTED
 
 
 def _resolve_explanation_status(
     *,
-    raw: FitExplanation,
     raw_had_content: bool,
+    field_statuses: ExplanationFieldStatuses,
     explanation: str,
     strengths: tuple[str, ...],
     unmet: tuple[str, ...],
@@ -78,10 +122,14 @@ def _resolve_explanation_status(
     safe_has_content = bool(explanation) or bool(strengths) or bool(unmet)
     if not safe_has_content:
         return ExplanationStatus.REJECTED
-    if (
-        _field_was_stripped(raw.explanation, explanation)
-        or _list_was_stripped(raw.strengths, strengths)
-        or _list_was_stripped(raw.unmet_requirements, unmet)
+    values = (
+        field_statuses.explanation,
+        field_statuses.strengths,
+        field_statuses.unmet_requirements,
+    )
+    if any(
+        status in {ExplanationStatus.REJECTED, ExplanationStatus.PARTIALLY_REJECTED}
+        for status in values
     ):
         return ExplanationStatus.PARTIALLY_REJECTED
     return ExplanationStatus.EVALUATED
@@ -93,20 +141,6 @@ def _raw_had_content(raw: FitExplanation) -> bool:
     if any(item.strip() for item in raw.strengths):
         return True
     return any(item.strip() for item in raw.unmet_requirements)
-
-
-def _field_was_stripped(raw_value: str, cleaned: str) -> bool:
-    return bool(raw_value.strip()) and not cleaned
-
-
-def _list_was_stripped(
-    raw_items: tuple[str, ...],
-    cleaned_items: tuple[str, ...],
-) -> bool:
-    raw_kept = [item.strip() for item in raw_items if item.strip()]
-    if not raw_kept:
-        return False
-    return len(cleaned_items) < len(raw_kept)
 
 
 def _description_sources(
