@@ -1,0 +1,41 @@
+searches:
+  -
+    roles: ["backend"]
+    locations: ["Madrid"]
+    modalities: [remote]
+    posted_within: "f_TPR=r86400"
+limits:
+  max_searches: 3
+  max_offers_opened: 30
+  max_profiles_visited: 3
+  fit_threshold: 50
+company_trust_signals: []
+accepted_languages: ["español"]
+preferences:
+  locations: ["Madrid"]
+  salary:
+    minimum: 36000
+    desired: 50000
+  primary_modality: remote
+  company_size:
+    - minimum: 11
+      maximum: 50
+exclusions:
+  title_words: []
+  description_words: []
+  technologies: []
+  required_languages: []
+  seniority: []
+  companies: []
+  sectors: []
+  contract_types: []
+  locations: []
+rubric:
+  stack_fit: 30
+  seniority: 15
+  modality_and_location: 15
+  salary: 15
+  company_trust: 15
+  company_size: 10
+rules:
+  missing_salary_does_not_penalize: true

@@ -1,22 +1,22 @@
 <!-- setup-compliance sha256=ee2c4fe6be6b256a08daba79153e58f96da1408b431aabe95cbdb38e23d788cc -->
 # Clasificación según el AI Act
 
-Reglamento (UE) 2024/1689, CELEX 32024R1689. Fecha: 2026-12-03.
+Reglamento (UE) 2024/1689, CELEX 32024R1689. Fecha: 2026-12-05.
 
 ## Sistema evaluado
 
-- **Descripción:** job-helper es software local que ayuda a una sola persona a acotar ofertas de empleo; la IA prevista (Ollama, más adelante en `infrastructure/ai/`) apoya puntuación y resúmenes, sin decisiones automatizadas sobre terceros.
+- **Descripción:** job-helper es software local que ayuda a una sola persona a acotar ofertas de empleo. Recoge ofertas en LinkedIn y las puntúa con reglas locales (`score_offer` en dominio). Groq (`GroqFitExplainer` en `infrastructure/ai/`) genera texto de apoyo opcional; no altera la cifra. La titular decide las candidaturas. El sistema no decide sobre terceros.
 - **Rol de la persona responsable:** Responsable del despliegue en su propio PC (uso no profesional como proveedor).
 
-Fuente: docs/CONSTITUTION.md, sección «Objetivo»; README.md; entrevista (2026-12-03)
+Fuente: docs/CONSTITUTION.md, sección «Objetivo»; README.md
 
 ## Categoría propuesta
 
 - **Categoría:** Riesgo mínimo
-- **Motivo:** Herramienta de productividad personal sin dependencias de IA registradas en el manifiesto en esta versión; no encaja en prácticas prohibidas ni en los sistemas de alto riesgo del anexo III en el uso previsto (recomendación humana final).
+- **Motivo:** Herramienta de productividad personal. Las reglas locales puntúan el encaje; Groq redacta texto de apoyo; la titular elige las candidaturas y el sistema no decide sobre terceros. No encaja en prácticas prohibidas ni en los sistemas de alto riesgo del anexo III en el uso previsto.
 - **Artículos y anexos:** Art. 6 (fuera de alto riesgo en el despliegue actual); art. 50 no aplica mientras no haya interacción con el público como chatbot obligatorio.
 
-Fuente: entrevista (2026-12-03); pyproject.toml (sin stack LLM instalado aún)
+Fuente: pyproject.toml (`groq`, `mem0ai`); `src/job_helper/infrastructure/ai/groq_fit_model.py`; docs/CONSTITUTION.md
 
 ## Recorrido de la clasificación
 
@@ -28,18 +28,18 @@ Fuente: entrevista (2026-12-03); pyproject.toml (sin stack LLM instalado aún)
 | 4 | Excepciones | No evaluadas en detalle | art. 6.3 y 6.4 |
 | 5 | Transparencia | Sin obligaciones art. 50 en el estado actual | art. 50 |
 
-Fuente: entrevista (2026-12-03)
+Fuente: Reglamento (UE) 2024/1689; docs/CONSTITUTION.md
 
 ## Obligaciones asociadas
 
-Documentar cambios cuando se integren modelos generativos o scraping automatizado que afecte a personas; revisar esta ficha antes de publicar versiones que expongan el sistema a terceros.
+Las reglas locales puntúan ofertas; Groq genera texto de apoyo; la titular decide candidaturas y no hay decisión automatizada sobre terceros. Revisar esta ficha si el ranking diario 0–5 queda automatizado o si el sistema se expone a terceros.
 
 Fuente: Reglamento (UE) 2024/1689, arts. 6 y 50
 
 ## Siguiente revisión
 
-Integrar LangChain/Ollama en `infrastructure/ai/`, decisión de ranking automático, o despliegue fuera del PC personal.
+Revisar esta ficha si el sistema se despliega fuera del PC personal, se expone a terceros como servicio o se automatizan candidaturas sin revisión humana. La orquestación diaria 0–5 está implementada; la decisión de aplicar sigue en la titular.
 
-Fuente: docs/ARCHITECTURE.md; entrevista (2026-12-03)
+Fuente: docs/ARCHITECTURE.md; docs/CONSTITUTION.md
 
 Documento orientativo: no certifica cumplimiento ni es asesoramiento jurídico.

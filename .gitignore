@@ -16,3 +16,6 @@ output/
 apm_modules/
 .agents/
 .cursor/
+.codex/
+.opencode/
+opencode.json

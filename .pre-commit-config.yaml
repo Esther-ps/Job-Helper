@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: notebooks-without-outputs
+        name: Notebooks sin salidas personales
+        entry: uv run python scripts/check_notebooks_clean.py
+        language: system
+        pass_filenames: false
+        files: notebooks/.*\.ipynb$

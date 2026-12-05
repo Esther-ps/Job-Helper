@@ -12,6 +12,8 @@ _LABELS: Final = frozenset(
         "criteria.load",
         "criteria.limits",
         "criteria.rubric",
+        "offer_fit",
+        "profile.load",
         "volume_budget",
         "volume_budget.searches",
         "volume_budget.offers_opened",
@@ -46,7 +48,8 @@ _MESSAGES: Final = {
         "El límite de perfiles visitados no puede superar el tope duro de la ejecución"
     ),
     "criteria.limits.invalid": (
-        "Los límites de ejecución y el umbral de encaje deben ser no negativos"
+        "Los límites de ejecución deben ser no negativos "
+        "y el umbral de encaje debe estar entre 0 y 100"
     ),
     "volume_budget.searches.exceeded": (
         "Se alcanzó el límite de búsquedas de la ejecución"
@@ -57,6 +60,10 @@ _MESSAGES: Final = {
     "volume_budget.profiles_visited.exceeded": (
         "Se alcanzó el límite de perfiles visitados de la ejecución"
     ),
+    "offer_fit.invalid": ("La puntuación de encaje debe ser un entero entre 0 y 100"),
+    "profile.load.invalid": "El fichero de perfil no es válido",
+    "profile.load.missing": "No se encontró el fichero de perfil",
+    "profile.load.unreadable": "No se pudo leer el fichero de perfil",
 }
 
 
@@ -94,6 +101,10 @@ class CriteriaLoadError(DomainError):
     """Fallo al cargar o validar criteria.yaml."""
 
 
+class ProfileLoadError(DomainError):
+    """Fallo al cargar o validar profile.md."""
+
+
 def domain_error(
     label: str, reason: str, *, cause: BaseException | None = None
 ) -> DomainError:
@@ -107,7 +118,12 @@ def domain_error(
     code = f"{label}.{reason}"
     message = _MESSAGES.get(code, f"Error de dominio: {code}")
     entity, _, field = label.partition(".")
-    err_cls = CriteriaLoadError if label == "criteria.load" else DomainError
+    if label == "criteria.load":
+        err_cls = CriteriaLoadError
+    elif label == "profile.load":
+        err_cls = ProfileLoadError
+    else:
+        err_cls = DomainError
     return err_cls(
         kind=_REASONS[reason]["kind"],  # type: ignore[typeddict-item]
         code=code,

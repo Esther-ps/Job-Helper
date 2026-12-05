@@ -1,0 +1,30 @@
+{
+  "cards": [
+    {
+      "linkedin_id": "4321",
+      "title": "Backend Developer",
+      "company": "Acme Corp",
+      "location": "Madrid",
+      "modality": "remote",
+      "description": "",
+      "salary_annual_eur": null,
+      "seniority": "",
+      "contract_type": "",
+      "sector": "",
+      "url": "https://www.linkedin.com/jobs/view/4321"
+    },
+    {
+      "linkedin_id": "9876",
+      "title": "Python Engineer",
+      "company": "Beta SL",
+      "location": "Madrid",
+      "modality": "hybrid",
+      "description": "",
+      "salary_annual_eur": null,
+      "seniority": "",
+      "contract_type": "",
+      "sector": "",
+      "url": "https://www.linkedin.com/jobs/view/9876"
+    }
+  ]
+}

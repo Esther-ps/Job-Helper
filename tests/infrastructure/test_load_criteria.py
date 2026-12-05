@@ -60,9 +60,12 @@ def test_load_criteria_invalid_rubric(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    with pytest.raises(DomainError) as exc_info:
+    with pytest.raises(CriteriaLoadError) as exc_info:
         load_criteria(path)
-    assert exc_info.value.code == "criteria.rubric.sum"
+    assert exc_info.value.code == "criteria.load.invalid"
+    cause = exc_info.value.__cause__
+    assert isinstance(cause, DomainError)
+    assert cause.code == "criteria.rubric.sum"
 
 
 @pytest.mark.parametrize(
@@ -89,9 +92,12 @@ def test_load_criteria_rejects_limits_above_hard_cap(
         EXAMPLE.read_text(encoding="utf-8").replace(needle, replacement),
         encoding="utf-8",
     )
-    with pytest.raises(DomainError) as exc_info:
+    with pytest.raises(CriteriaLoadError) as exc_info:
         load_criteria(path)
-    assert exc_info.value.code == expected_code
+    assert exc_info.value.code == "criteria.load.invalid"
+    cause = exc_info.value.__cause__
+    assert isinstance(cause, DomainError)
+    assert cause.code == expected_code
 
 
 def test_load_criteria_rejects_negative_limit(tmp_path: Path) -> None:
@@ -102,9 +108,12 @@ def test_load_criteria_rejects_negative_limit(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    with pytest.raises(DomainError) as exc_info:
+    with pytest.raises(CriteriaLoadError) as exc_info:
         load_criteria(path)
-    assert exc_info.value.code == "criteria.limits.invalid"
+    assert exc_info.value.code == "criteria.load.invalid"
+    cause = exc_info.value.__cause__
+    assert isinstance(cause, DomainError)
+    assert cause.code == "criteria.limits.invalid"
 
 
 def test_load_criteria_transitional_yaml_with_legacy_keys(tmp_path: Path) -> None:
@@ -132,3 +141,27 @@ def test_load_criteria_transitional_yaml_with_legacy_keys(tmp_path: Path) -> Non
         WorkModality.REMOTE,
         WorkModality.HYBRID,
     )
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "searches: []\npreferences: {}\n",
+        "searches: backend\nlimits: {}\n",
+        "preferences: [uno, dos]\nlimits: {}\n",
+        "searches: []\nlimits: {}\npreferences: {}\n",
+    ],
+    ids=[
+        "limits-absent",
+        "searches-string",
+        "preferences-list",
+        "exclusions-rubric-absent",
+    ],
+)
+def test_load_criteria_wraps_mapping_errors(tmp_path: Path, raw: str) -> None:
+    path = tmp_path / "criteria.yaml"
+    path.write_text(raw, encoding="utf-8")
+    with pytest.raises(CriteriaLoadError) as exc_info:
+        load_criteria(path)
+    assert exc_info.value.code == "criteria.load.invalid"
+    assert exc_info.value.__cause__ is not None

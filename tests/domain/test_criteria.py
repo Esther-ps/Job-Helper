@@ -117,6 +117,18 @@ def test_execution_limits_reject_negative_fit_threshold() -> None:
     assert exc_info.value.code == "criteria.limits.invalid"
 
 
+@pytest.mark.parametrize("fit_threshold", [101, 1000])
+def test_execution_limits_reject_fit_threshold_above_100(fit_threshold: int) -> None:
+    with pytest.raises(DomainError) as exc_info:
+        ExecutionLimits(
+            max_searches=1,
+            max_offers_opened=1,
+            max_profiles_visited=1,
+            fit_threshold=fit_threshold,
+        )
+    assert exc_info.value.code == "criteria.limits.invalid"
+
+
 def test_search_criteria_accepts_multiple_modalities() -> None:
     search = SearchCriteria(
         roles=("backend",),

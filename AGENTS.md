@@ -6,7 +6,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 
 ## Documentos
 
-- [README.md](README.md): requisitos, instalación con uv y comandos de calidad local.
+- [README.md](README.md): visión del producto, inicio rápido (Windows), prueba aislada y enlaces al resto de docs.
 - [docs/CONSTITUTION.md](docs/CONSTITUTION.md): objetivo, alcance y principios del proyecto.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): capas, módulos y fronteras import-linter.
 - [docs/ai-act.md](docs/ai-act.md): clasificación orientativa según el AI Act.
