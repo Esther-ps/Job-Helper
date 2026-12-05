@@ -105,3 +105,18 @@ def test_threshold_zero_and_hundred() -> None:
     only_perfect = filter_by_fit_threshold(mixed, 100)
     assert len(only_perfect) == 1
     assert only_perfect[0].offer.linkedin_id == "perfect"
+
+
+def test_limit_daily_selection_caps_without_padding() -> None:
+    from job_helper.domain.offer_fit import limit_daily_selection
+
+    fits = tuple(_fit(_offer(str(index)), 80, fit_threshold=70) for index in range(7))
+    capped = limit_daily_selection(fits)
+    assert len(capped) == 5
+    assert [fit.offer.linkedin_id for fit in capped] == [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+    ]

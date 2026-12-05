@@ -239,12 +239,13 @@ def test_scoring_persists_when_mem0_constructor_fails(
         fit_explainer=None,
     )
 
-    assert len(result) == 1
+    fits = result.above_threshold
+    assert len(fits) == 1
     assert (
-        result[0].score
+        fits[0].score
         == score_offer(offer, criteria=criteria, profile_text=profile_text).total
     )
     record = score_store.get("mem0-down")
     assert record is not None
-    assert record.score == result[0].score
+    assert record.score == fits[0].score
     assert "mem0-down" in score_store.seen_ids()

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from job_helper.application.fit_explainer import FitExplanation
+from job_helper.domain.offer_fit import ExplanationFieldStatuses, ExplanationStatus
 from job_helper.domain.sensitive_text import (
     contains_forbidden_sensitive_text,
     strip_control_characters,
@@ -14,24 +17,32 @@ _MAX_LIST_ITEMS = 30
 _MAX_ITEM_LEN = 500
 
 
+@dataclass(frozen=True, slots=True)
+class SanitizedFitExplanation:
+    explanation: str
+    strengths: tuple[str, ...]
+    unmet_requirements: tuple[str, ...]
+    status: ExplanationStatus
+    field_statuses: ExplanationFieldStatuses
+
+
 def sanitize_fit_explanation(
     raw: FitExplanation,
     *,
     offer_description: str = "",
     prompt_offer_description: str = "",
-) -> FitExplanation:
+) -> SanitizedFitExplanation:
     """Descarta explicaciones inválidas, con contacto o copia de la descripción."""
     description_sources = _description_sources(
         offer_description,
         prompt_offer_description,
     )
+    raw_had_content = _raw_had_content(raw)
     explanation = _clean_field(
         raw.explanation,
         max_len=_MAX_EXPLANATION_LEN,
         description_sources=description_sources,
     )
-    if not explanation:
-        return _empty_explanation()
     strengths = _clean_phrase_list(
         raw.strengths,
         description_sources=description_sources,
@@ -40,15 +51,96 @@ def sanitize_fit_explanation(
         raw.unmet_requirements,
         description_sources=description_sources,
     )
-    return FitExplanation(
+    field_statuses = _field_statuses(
+        raw=raw,
+        explanation=explanation,
+        strengths=strengths,
+        unmet=unmet,
+    )
+    status = _resolve_explanation_status(
+        raw_had_content=raw_had_content,
+        field_statuses=field_statuses,
+        explanation=explanation,
+        strengths=strengths,
+        unmet=unmet,
+    )
+    return SanitizedFitExplanation(
         explanation=explanation,
         strengths=strengths,
         unmet_requirements=unmet,
+        status=status,
+        field_statuses=field_statuses,
     )
 
 
-def _empty_explanation() -> FitExplanation:
-    return FitExplanation(explanation="", strengths=(), unmet_requirements=())
+def _field_statuses(
+    *,
+    raw: FitExplanation,
+    explanation: str,
+    strengths: tuple[str, ...],
+    unmet: tuple[str, ...],
+) -> ExplanationFieldStatuses:
+    return ExplanationFieldStatuses(
+        explanation=_single_field_status(raw.explanation, explanation),
+        strengths=_list_field_status(raw.strengths, strengths),
+        unmet_requirements=_list_field_status(raw.unmet_requirements, unmet),
+    )
+
+
+def _single_field_status(raw_value: str, cleaned: str) -> ExplanationStatus:
+    if not raw_value.strip():
+        return ExplanationStatus.EVALUATED
+    if cleaned:
+        return ExplanationStatus.EVALUATED
+    return ExplanationStatus.REJECTED
+
+
+def _list_field_status(
+    raw_items: tuple[str, ...],
+    cleaned_items: tuple[str, ...],
+) -> ExplanationStatus:
+    raw_kept = [item.strip() for item in raw_items if item.strip()]
+    if not raw_kept:
+        return ExplanationStatus.EVALUATED
+    if cleaned_items:
+        if len(cleaned_items) < len(raw_kept):
+            return ExplanationStatus.PARTIALLY_REJECTED
+        return ExplanationStatus.EVALUATED
+    return ExplanationStatus.REJECTED
+
+
+def _resolve_explanation_status(
+    *,
+    raw_had_content: bool,
+    field_statuses: ExplanationFieldStatuses,
+    explanation: str,
+    strengths: tuple[str, ...],
+    unmet: tuple[str, ...],
+) -> ExplanationStatus:
+    if not raw_had_content:
+        return ExplanationStatus.EVALUATED
+    safe_has_content = bool(explanation) or bool(strengths) or bool(unmet)
+    if not safe_has_content:
+        return ExplanationStatus.REJECTED
+    values = (
+        field_statuses.explanation,
+        field_statuses.strengths,
+        field_statuses.unmet_requirements,
+    )
+    if any(
+        status in {ExplanationStatus.REJECTED, ExplanationStatus.PARTIALLY_REJECTED}
+        for status in values
+    ):
+        return ExplanationStatus.PARTIALLY_REJECTED
+    return ExplanationStatus.EVALUATED
+
+
+def _raw_had_content(raw: FitExplanation) -> bool:
+    if raw.explanation.strip():
+        return True
+    if any(item.strip() for item in raw.strengths):
+        return True
+    return any(item.strip() for item in raw.unmet_requirements)
 
 
 def _description_sources(

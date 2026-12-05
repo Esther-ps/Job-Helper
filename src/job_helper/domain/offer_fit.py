@@ -4,14 +4,42 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from pydantic import Field
+
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.model import DomainModel
 from job_helper.shared.errors import fail
+
+DAILY_SELECTION_MAX = 5
 
 
 class OfferScoreStatus(StrEnum):
     SEEN = "seen"
     DISCARDED = "discarded"
+    EXCLUDED = "excluded"
+
+
+class ExplanationStatus(StrEnum):
+    NOT_EVALUATED = "not_evaluated"
+    REJECTED = "rejected"
+    PARTIALLY_REJECTED = "partially_rejected"
+    EVALUATED = "evaluated"
+
+
+class ExplanationFieldStatuses(DomainModel):
+    """Estado de presentación por apartado de la explicación Groq."""
+
+    explanation: ExplanationStatus = ExplanationStatus.EVALUATED
+    strengths: ExplanationStatus = ExplanationStatus.EVALUATED
+    unmet_requirements: ExplanationStatus = ExplanationStatus.EVALUATED
+
+    @classmethod
+    def uniform(cls, status: ExplanationStatus) -> ExplanationFieldStatuses:
+        return cls(
+            explanation=status,
+            strengths=status,
+            unmet_requirements=status,
+        )
 
 
 class OfferDimensionScores(DomainModel):
@@ -33,6 +61,12 @@ class OfferFit(DomainModel):
     strengths: tuple[str, ...]
     unmet_requirements: tuple[str, ...]
     status: OfferScoreStatus
+    explanation_status: ExplanationStatus = ExplanationStatus.NOT_EVALUATED
+    explanation_fields: ExplanationFieldStatuses = Field(
+        default_factory=lambda: ExplanationFieldStatuses.uniform(
+            ExplanationStatus.NOT_EVALUATED
+        )
+    )
 
 
 def validate_fit_score(score: int) -> None:
@@ -62,6 +96,8 @@ def build_offer_fit(
     strengths: tuple[str, ...],
     unmet_requirements: tuple[str, ...],
     fit_threshold: int,
+    explanation_status: ExplanationStatus = ExplanationStatus.NOT_EVALUATED,
+    explanation_fields: ExplanationFieldStatuses | None = None,
 ) -> OfferFit:
     """Construye un ``OfferFit`` validando la puntuación y asignando el estado."""
     validate_fit_score(score)
@@ -74,6 +110,9 @@ def build_offer_fit(
         strengths=strengths,
         unmet_requirements=unmet_requirements,
         status=resolve_offer_score_status(score, fit_threshold=fit_threshold),
+        explanation_status=explanation_status,
+        explanation_fields=explanation_fields
+        or ExplanationFieldStatuses.uniform(explanation_status),
     )
 
 
@@ -110,3 +149,14 @@ def sort_by_score_desc(fits: tuple[OfferFit, ...]) -> tuple[OfferFit, ...]:
             key=lambda fit: (-fit.score, fit.offer.linkedin_id),
         )
     )
+
+
+def limit_daily_selection(
+    fits: tuple[OfferFit, ...],
+    *,
+    max_count: int = DAILY_SELECTION_MAX,
+) -> tuple[OfferFit, ...]:
+    """Recorta la selección diaria sin rellenar por debajo del umbral."""
+    if max_count <= 0:
+        return ()
+    return fits[:max_count]

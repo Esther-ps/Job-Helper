@@ -1,7 +1,7 @@
 <!-- setup-compliance sha256=ee2c4fe6be6b256a08daba79153e58f96da1408b431aabe95cbdb38e23d788cc -->
 # Clasificación según el AI Act
 
-Reglamento (UE) 2024/1689, CELEX 32024R1689. Fecha: 2026-12-04.
+Reglamento (UE) 2024/1689, CELEX 32024R1689. Fecha: 2026-12-05.
 
 ## Sistema evaluado
 
@@ -38,7 +38,7 @@ Fuente: Reglamento (UE) 2024/1689, arts. 6 y 50
 
 ## Siguiente revisión
 
-Decidir si el ranking diario 0–5 queda automatizado o si el sistema se despliega fuera del PC personal.
+Revisar esta ficha si el sistema se despliega fuera del PC personal, se expone a terceros como servicio o se automatizan candidaturas sin revisión humana. La orquestación diaria 0–5 está implementada; la decisión de aplicar sigue en la titular.
 
 Fuente: docs/ARCHITECTURE.md; docs/CONSTITUTION.md
 

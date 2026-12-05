@@ -7,12 +7,12 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `notebooks/*.ipynb` | Interfaz Jupyter prevista; solo llama a `composition.py` |
-| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `OfferSource`, `FitExplainer`, `OfferScoreStore`, `OfferMemory`; `RunBrake`, `build_run_brake`, `collect_offers`, `score_offers`. El llamador de `collect_offers` pasa `seen_ids=score_store.seen_ids()`. `score_offers` no llama a `collect_offers`. Caso de uso previsto: `ProfileSummarizer` |
+| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `RunLock`, `OfferSource`, `FitExplainer`, `OfferScoreStore`, `OfferMemory`; `RunBrake`, `build_run_brake`, `collect_offers`, `score_offers`, `run_daily_offer_selection`. El flujo diario pasa `collection_skip_ids` (puntuadas + excluidas con la misma huella de exclusiones) a `collect_offers` y luego `score_offers` |
 | Dominio | `src/job_helper/domain/**` | `JobOffer`, `OfferFit`, `score_offer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `build_linkedin_search_url`, `human_pacer`, `session_policy`, `risk_signal` |
 | Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `profile`, `run_block`, `run_log`, `file_offer_source`, `offer_score_sqlite`. `ai/`: `GroqFitExplainer`, `Mem0OfferMemory` (FastEmbed); LangChain y LangGraph previstos |
 | Shared | `src/job_helper/shared/**` | Catálogo de errores transversal |
 | Platform | — | Playwright como dependencia; no es código fuente |
-| Raíz de composición | `src/job_helper/composition.py` | Marcador; esta entrega no cablea `collect_offers` ni `score_offers` |
+| Raíz de composición | `src/job_helper/composition.py` | `build_app`, `JobHelperApp.run_daily_selection`, `load_recovered_selection`; `FileRunLock` en `data/run.lock`; LinkedIn (`ChromeSession` + `linkedin_offer_source`) o ficheros (`file_offer_source`, sin Groq ni Mem0). Cierre Chrome y registro tras el caso de uso; `DailySelectionIncompleteError` si la selección existe pero falla cierre o log. Fallos de preparación: `record_preparation_failure` → `failed` |
 | Pruebas | `tests/**` | `tests/domain/`, `tests/application/`, `tests/infrastructure/`; dobles de `FitExplainer` y `OfferMemory` sin red |
 | Plantillas locales | `profile.example.md`, `criteria.example.yaml` | Raíz, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
 
@@ -20,6 +20,66 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 
 - Un módulo lógico: `job_helper`.
 - API pública: `import job_helper` y `job_helper.composition`.
+
+## Flujo de selección diaria
+
+Punto de entrada: `job_helper.composition.build_app()` → `JobHelperApp.run_daily_selection()` → `run_daily_offer_selection` en aplicación.
+
+```mermaid
+sequenceDiagram
+  participant U as Titular
+  participant C as composition
+  participant D as daily_offer_selection
+  participant B as RunBrake
+  participant S as OfferSource
+  participant P as score_offers
+  participant Q as SQLite
+
+  U->>C: run_daily_selection()
+  C->>C: load_profile, load_criteria
+  alt modo LinkedIn
+    C->>C: ensure_run_not_blocked
+    C->>C: ChromeSession start/connect
+  end
+  C->>D: run_daily_offer_selection
+  D->>B: start(limits)
+  D->>Q: seen_ids()
+  D->>S: collect_offers (visto + exclusiones + cupo)
+  D->>P: score_offers (reglas + Groq opcional)
+  D->>D: limit_daily_selection (máx. 5)
+  D->>B: finish(result)
+  D-->>U: DailySelectionResult + informe
+```
+
+Valores de `result` en `data/runs.jsonl`:
+
+| Valor | Significado |
+| --- | --- |
+| `completed` | Selección con al menos una oferta por encima del umbral. |
+| `completed_empty` | Ejecución correcta; ninguna oferta supera `fit_threshold`. |
+| `completed_partial` | Cupo de volumen agotado tras recoger progreso; se puntúa lo acumulado. |
+| `failed` | Error (p. ej. SQLite o lectura del estado); no se considera éxito. |
+| `stopped_by_risk` | Freno por señal de riesgo en navegación (registro vía `observe`). |
+
+Errores de escritura del registro (`RunPersistenceError`) no se ocultan. Fallo al persistir en SQLite durante `score_offers` lanza `OfferScoreStoreError` y la ejecución queda como `failed` (persistencia atómica por lote con `put_all`). En modo LinkedIn, `composition` cierra Chrome antes de escribir el `result` final en `runs.jsonl`; si el cierre falla tras un caso de uso correcto, el registro es `failed`. Si falla la carga de perfil/criterios, Chrome o el bloqueo previo a `start`, `composition` registra `failed` con `record_preparation_failure`.
+
+## Sesión de Chrome y LinkedIn
+
+`ChromeSession` (`infrastructure/browser/chrome_session.py`) usa un perfil dedicado en `.job-helper/chrome-profile` (gitignore), no el perfil personal de Chrome.
+
+1. **Primer acceso:** `first_login()` abre Chrome visible; la titular inicia sesión en LinkedIn y cierra el navegador.
+2. **Automatización:** `start()` arranca Chrome con depuración en `127.0.0.1`, guarda el puerto en `data/chrome-port`; `connect()` enlaza por CDP con Playwright. `decide_session` exige cookie `li_at` válida y rechaza `navigator.webdriver`.
+3. **Cierre:** `close()` termina Chrome y libera el puerto.
+
+En modo LinkedIn, `composition` llama a `ensure_run_not_blocked` **antes** de `ChromeSession.start()`. No hay headless ni flags de evasión. Las pausas las calcula `domain/human_pacer.py`; el `sleep` real está en `infrastructure/browser/sleep.py`.
+
+El adaptador `linkedin_offer_source` valida URLs de ficha. El parser `offer_page_parse.py` documenta atributos `data-*` esperados; **no está validado** contra el DOM en vivo de LinkedIn (solo fixtures en `tests/fixtures/linkedin`).
+
+## Puntuación y explicación
+
+- **Dominio:** `score_offer` devuelve total 0–100 y `OfferDimensionScores` (rúbrica en `Criteria.rubric`). `stack_fit` usa `parse_stack_technologies` sobre `## Stack` del perfil (peso 100 dominado, 50 en aprendizaje).
+- **Aplicación:** `score_offers` calcula el lote y filtra por `fit_threshold`; `run_daily_offer_selection` persiste con `put_all` el lote y, en la misma transacción SQLite, el snapshot de recuperación (`recovery_snapshot.py`). Explicaciones Groq: `ExplanationStatus` global y por apartado (`ExplanationFieldStatuses`) tras el saneador; informe con etiquetas por campo.
+- **Mem0:** `open_offer_memory` devuelve memoria nula si el SDK no arranca; `remember` fallido no aborta la valoración. SQLite es la única fuente de ids ya procesados para omitir ofertas.
 
 ## Recorte v1 (producto)
 
@@ -40,19 +100,20 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Bloquear ejecución (fichero en `data/`) | `application/run_blocker.py`, `infrastructure/storage/run_block.py` |
 | Registrar ejecución (JSONL en `data/`) | `application/run_log_writer.py`, `infrastructure/storage/run_log.py` |
 | Listar tarjetas y abrir ficha (`OfferSource`) | `application/offer_source.py`, `application/offer_collection.py` |
-| Recoger ofertas (`collect_offers`) | `application/offer_collection.py`. El llamador pasa `seen_ids=score_store.seen_ids()`. `score_offers` no llama a `collect_offers`. `composition.build_app` no cablea el flujo. |
+| Recoger ofertas (`collect_offers`) | `application/offer_collection.py`. `skip_ids` + `record_exclusion` (estado `excluded` en SQLite, huella `exclusion_criteria_fingerprint`). Cupo de apertura 0 tras búsqueda OK → `OfferCollectionQuotaExceeded`, no `failed` técnico. |
+| Selección diaria (`run_daily_offer_selection`) | `application/daily_offer_selection.py`. Orquesta bloqueo, recogida, puntuación, tope de cinco ofertas (`limit_daily_selection`) y texto de presentación. Con `finalize_run=False` (LinkedIn), deja el registro al caller tras cerrar Chrome. Registra `completed`, `completed_empty`, `completed_partial` o `failed` en `runs.jsonl`; no oculta `RunPersistenceError`. `composition` llama a `ensure_run_not_blocked` antes de Chrome. |
 | Construir URL de búsqueda | `domain/search_url.py` |
 | Adaptador de LinkedIn | `infrastructure/browser/linkedin_offer_source.py`, `page_driver.py`, `offer_page_parse.py` |
 | Importación desde fichero | `infrastructure/storage/file_offer_source.py` |
 | Cargar perfil (`load_profile`) | `infrastructure/storage/profile.py` |
 | Puntuar una oferta (`score_offer`) | `domain/offer_scoring.py` |
-| Puntuar ofertas (`score_offers`) | `application/offer_scoring.py`. Calcula con `score_offer`; `fit_explainer` opcional (`explain` + `sanitize_fit_explanation`). Omite ids solo de `score_store.seen_ids()`. `composition.build_app` no cablea el flujo. |
+| Puntuar ofertas (`score_offers`) | `application/offer_scoring.py`. Calcula con `score_offer`; `fit_explainer` opcional (`explain` + `sanitize_fit_explanation`). Omite ids solo de `score_store.seen_ids()`. Lo invoca `run_daily_offer_selection`. |
 | Stack del perfil (`parse_stack_technologies`) | `domain/profile_stack.py` |
 | Encaje de oferta (`OfferFit`) | `domain/offer_fit.py` (incluye `OfferDimensionScores`) |
 | Puerto `FitExplainer` (`explain`) | `application/fit_explainer.py` |
 | Puerto `OfferScoreStore` | `application/offer_score_store.py` |
 | Puerto `OfferMemory` | `application/offer_memory.py` |
-| Adaptador Groq (`GroqFitExplainer`) | `infrastructure/ai/groq_fit_model.py` |
+| Adaptador Groq (`GroqFitExplainer`) | `infrastructure/ai/groq_fit_model.py`. `open_fit_explainer` devuelve `None` si falta configuración o falla la inicialización del cliente SDK. |
 | Mem0 local (FastEmbed) | `infrastructure/ai/mem0_offer_memory.py` |
 | SQLite de puntuaciones (estado operativo) | `infrastructure/storage/offer_score_sqlite.py` |
 
@@ -70,7 +131,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 - Entrega de dominio: excepciones Python (`DomainError` en `job_helper.shared.errors`; reexportadas en `job_helper.domain`).
 - Modelos de valor: Pydantic con `DomainModel` (`frozen=True`, `extra="forbid"`) en `domain/model.py`; `VolumeBudget` es inmutable y devuelve copias al consumir cupo. `ensure_search_available` y `ensure_offer_available` comprueban el cupo antes de navegar; `consume_search` y `consume_offer_opened` lo consumen solo tras el éxito. `ExecutionLimits.fit_threshold` va de 0 a 100.
 - Carga de criterios: `load_criteria` en `infrastructure/storage/criteria.py`; fallos con `CriteriaLoadError`. Carga de perfil: `load_profile` en `infrastructure/storage/profile.py`; fallos con `ProfileLoadError` (`profile.load`). `ExecutionLimits` exige valores no negativos y rechaza `max_searches`, `max_offers_opened` y `max_profiles_visited` por encima de los topes duros 3/30/3 (no recorta en silencio). Cada búsqueda admite varias `modalities`; `primary_modality` en preferencias orienta la puntuación y no filtra ofertas en `find_exclusion`.
-- Puntuación: `score_offer` en dominio, sin red. `OfferFit` valida el rango 0–100 (`offer_fit.invalid`) y las dimensiones. `score_offers` asigna `seen` o `discarded` según `fit_threshold`, persiste en SQLite y filtra. Fallo o ausencia de Groq, o explicación inválida: textos vacíos; la valoración sigue. Fallo técnico de SQLite: `OfferScoreStoreError` (aplicación), sin secretos ni perfil en el mensaje. Fallo de `remember` en Mem0: se ignora.
+- Puntuación: `OfferScoreStatus` incluye `seen`, `discarded` y `excluded` (huella `exclusion_criteria_fingerprint`: exclusiones, idiomas aceptados, ubicaciones preferidas y salario mínimo). `put_all` es atómico (lote + recuperación solo si hay selección nueva); sin selección nueva no borra recuperación pendiente (`RECOVERY_KEEP`). Espejo JSON desde SQLite tras commit. Mem0 (`remember_scored_offers`) solo tras SQLite. Migración alinea `explanation_status` y `explanation_fields`. `DailySelectionIncompleteError` si la selección está lista y falla el cierre. `run.lock` (Windows: `msvcrt.locking`) independiente de `run-block`.
 - Sesión de navegador: `BrowserSessionError` en `application/browser_session.py`; `PortLeaseError` en `infrastructure/browser/port_lease.py` (el adaptador lo convierte). `connect()` libera recursos con `close()` si falla la conexión o la política de sesión.
 - Política de sesión: `decide_session` exige cookie `li_at` con valor no vacío y sin caducar cuando recibe el listado completo de cookies.
 - Freno: `RunBlockedError`, `RiskDetectedError` y `RunPersistenceError` en `application/run_brake.py` (no entran en el catálogo de dominio).
@@ -102,3 +163,4 @@ Contratos:
 | 2026-12-04 | Proveedor de IA | Groq | Explicación opcional en `infrastructure/ai/` (`GroqFitExplainer`); no puntúa; `GROQ_API_KEY` y `GROQ_MODEL` en `.env` |
 | 2026-12-04 | Persistencia de puntuaciones | SQLite en `infrastructure/storage/` | Estado operativo: `linkedin_id`, estado, puntuación y motivos; sin descripción ni contacto |
 | 2026-12-04 | Memoria auxiliar | Mem0 local en `infrastructure/ai/` | Mismos hechos que SQLite; FastEmbed `BAAI/bge-small-en-v1.5`; Qdrant servidor Docker (`docker-compose.yml`, `data/qdrant-storage`); historial `data/mem0-history.db`; Qdrant como buscador del producto no implementado |
+| 2026-12-05 | Composición | `composition` cablea adaptadores | `build_app` importa infraestructura; excluida de los contratos import-linter que prohíben Groq/Mem0/Playwright en capas internas |

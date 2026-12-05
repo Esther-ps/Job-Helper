@@ -20,7 +20,11 @@ from job_helper.domain.criteria import (
     SearchCriteria,
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.offer_fit import OfferScoreStatus, build_offer_fit
+from job_helper.domain.offer_fit import (
+    ExplanationStatus,
+    OfferScoreStatus,
+    build_offer_fit,
+)
 from job_helper.domain.offer_scoring import score_offer
 
 
@@ -149,6 +153,7 @@ class FakeOfferScoreStore:
         fail_seen_ids: bool = False,
     ) -> None:
         self._records: dict[str, OfferScoreRecord] = {}
+        self._exclusions: dict[str, str] = {}
         self.put_calls: list[str] = []
         self._fail_put_on = fail_put_on
         self._fail_seen_ids = fail_seen_ids
@@ -168,12 +173,63 @@ class FakeOfferScoreStore:
             explanation=fit.explanation,
             strengths=fit.strengths,
             unmet_requirements=fit.unmet_requirements,
+            explanation_status=fit.explanation_status,
         )
+
+    def record_exclusion(
+        self,
+        linkedin_id: str,
+        *,
+        criteria_fingerprint: str,
+    ) -> None:
+        if linkedin_id in self._records and self._records[linkedin_id].status in {
+            OfferScoreStatus.SEEN,
+            OfferScoreStatus.DISCARDED,
+        }:
+            return
+        self._exclusions[linkedin_id] = criteria_fingerprint
+        self._records[linkedin_id] = OfferScoreRecord(
+            linkedin_id=linkedin_id,
+            status=OfferScoreStatus.EXCLUDED,
+            score=0,
+            dimension_scores=uniform_dimension_scores(),
+            explanation="",
+            strengths=(),
+            unmet_requirements=(),
+            explanation_status=ExplanationStatus.NOT_EVALUATED,
+            criteria_fingerprint=criteria_fingerprint,
+        )
+
+    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]:
+        skip = set(self.seen_ids())
+        for linkedin_id, fingerprint in self._exclusions.items():
+            if fingerprint == criteria_fingerprint:
+                skip.add(linkedin_id)
+        return frozenset(skip)
+
+    def put_all(self, fits: tuple, *, recovery=None) -> None:
+        del recovery
+        snapshot = dict(self._records)
+        calls_before = list(self.put_calls)
+        try:
+            for fit in fits:
+                self.put(fit)
+        except Exception:
+            self._records = snapshot
+            self.put_calls = calls_before
+            raise
+
+    def load_recovery_snapshot(self):
+        return None
 
     def seen_ids(self) -> frozenset[str]:
         if self._fail_seen_ids:
             raise RuntimeError("fallo al leer ids")
-        return frozenset(self._records.keys())
+        return frozenset(
+            linkedin_id
+            for linkedin_id, record in self._records.items()
+            if record.status in {OfferScoreStatus.SEEN, OfferScoreStatus.DISCARDED}
+        )
 
 
 class FakeOfferMemory:
@@ -213,7 +269,7 @@ def _run(
         score_store=score_store,
         offer_memory=offer_memory,
         fit_explainer=fit_explainer,
-    )
+    ).above_threshold
 
 
 def test_score_offers_returns_score_explanation_strengths_and_gaps() -> None:
@@ -383,7 +439,7 @@ def test_empty_offers_does_not_call_explainer() -> None:
     assert explainer.calls == []
 
 
-def test_partial_results_when_later_put_fails() -> None:
+def test_put_failure_raises_offer_score_store_error() -> None:
     offers = (
         _card("first", description="Stack Python."),
         _card("second", description="Stack Python."),
@@ -391,16 +447,43 @@ def test_partial_results_when_later_put_fails() -> None:
     store = FakeOfferScoreStore(fail_put_on="second")
     memory = FakeOfferMemory()
 
+    with pytest.raises(OfferScoreStoreError):
+        _run(
+            offers=offers,
+            fit_explainer=None,
+            score_store=store,
+            offer_memory=memory,
+        )
+
+    assert store.put_calls == []
+    assert store.seen_ids() == frozenset()
+
+
+def test_put_failure_retry_scores_all_offers() -> None:
+    offers = (
+        _card("first", description="Stack Python."),
+        _card("second", description="Stack Python."),
+    )
+    store = FakeOfferScoreStore(fail_put_on="second")
+    memory = FakeOfferMemory()
+
+    with pytest.raises(OfferScoreStoreError):
+        _run(
+            offers=offers,
+            fit_explainer=None,
+            score_store=store,
+            offer_memory=memory,
+        )
+
+    store._fail_put_on = None
     result = _run(
         offers=offers,
         fit_explainer=None,
         score_store=store,
         offer_memory=memory,
     )
-
-    assert len(result) == 1
-    assert result[0].offer.linkedin_id == "first"
-    assert store.put_calls == ["first"]
+    assert len(result) == 2
+    assert store.seen_ids() == frozenset({"first", "second"})
 
 
 def test_seen_ids_failure_raises_offer_score_store_error() -> None:
@@ -473,10 +556,12 @@ def test_explanation_with_secret_is_not_persisted() -> None:
 
     assert len(result) == 1
     assert result[0].explanation == ""
-    assert result[0].strengths == ()
+    assert result[0].strengths == ("ok",)
+    assert result[0].explanation_status is ExplanationStatus.PARTIALLY_REJECTED
     record = store.get("secret-leak")
     assert record is not None
     assert record.explanation == ""
+    assert record.explanation_status is ExplanationStatus.PARTIALLY_REJECTED
 
 
 def test_dimension_scores_attached_to_fit() -> None:
