@@ -30,6 +30,17 @@ class RunPersistenceError(Exception):
     """No se pudo persistir el bloqueo o el registro de la ejecución."""
 
 
+_RUN_BLOCKED_MESSAGE = (
+    "La ejecución está bloqueada; borra manualmente el bloqueo para poder reanudarla."
+)
+
+
+def ensure_run_not_blocked(blocker: RunBlocker) -> None:
+    """Comprueba el bloqueo antes de arrancar Chrome u otra preparación costosa."""
+    if blocker.blocked():
+        raise RunBlockedError(_RUN_BLOCKED_MESSAGE)
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -60,10 +71,7 @@ class RunBrake:
         if self._started:
             raise RuntimeError("Un RunBrake solo admite una ejecución.")
         if self._blocker.blocked():
-            raise RunBlockedError(
-                "La ejecución está bloqueada; borra manualmente el bloqueo para "
-                "poder reanudarla."
-            )
+            raise RunBlockedError(_RUN_BLOCKED_MESSAGE)
 
         self._started_at = self._clock()
         self._max_searches = limits.max_searches

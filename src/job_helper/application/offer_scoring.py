@@ -106,8 +106,6 @@ def score_offers(
         except DomainError:
             raise
         except Exception as cause:
-            if scored:
-                return _finalize_scored(scored, fit_threshold)
             raise OfferScoreStoreError(
                 message="No se pudo guardar la puntuación de la oferta.",
                 cause=cause,

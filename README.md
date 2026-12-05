@@ -52,19 +52,21 @@ No se lanzan flags de evasión ni headless; si aparece CAPTCHA, restricción o c
 
 Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en `infrastructure/browser/sleep.py`.
 
-## Recogida de ofertas
+## Flujo diario (selección de ofertas)
 
-`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. `run_daily_offer_selection` (`job_helper.application.daily_offer_selection`) carga criterios y perfil (vía `build_app`), comprueba el bloqueo con `RunBrake`, recoge con `seen_ids=score_store.seen_ids()`, puntúa con `score_offers`, limita a cinco ofertas por encima del umbral y registra cada ejecución en `data/runs.jsonl`. Si el cupo se agota tras haber avanzado, se puntúan las ofertas parciales acumuladas. El cupo se comprueba antes de navegar y se consume solo tras el éxito. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
+`build_app()` (`job_helper.composition`) expone `run_daily_selection`: carga `profile.md` y `criteria.yaml`, comprueba `data/run-block` (también **antes** de arrancar Chrome en modo LinkedIn), recoge ofertas, las puntúa y devuelve entre cero y cinco que superan `fit_threshold`, ordenadas por puntuación. Cada ejecución deja una línea en `data/runs.jsonl` con `completed`, `completed_empty`, `completed_partial` (cupo agotado con progreso) o `failed` (error, incluido SQLite o registro). Groq y Mem0 son opcionales; si fallan, la selección sigue con SQLite.
 
-### Selección diaria
+Por defecto la fuente es LinkedIn (`offer_source_mode=linkedin`). Adaptadores: `linkedin_offer_source` (Playwright tras `ChromeSession.connect`) y `file_offer_source` (JSON local, sin red).
 
-Por defecto `build_app()` usa LinkedIn (`offer_source_mode=linkedin`) con tus `profile.md` y `criteria.yaml`. Para probar sin red, usa el modo fichero con los fixtures de `tests/fixtures/linkedin`:
+### Probar sin red ni datos personales
+
+Usa solo fixtures del repositorio y un directorio `data/` temporal; no llames a Groq, Mem0 ni LinkedIn:
 
 ```powershell
-uv run python -c "from job_helper.composition import OfferSourceMode, build_app; from pathlib import Path; app = build_app(offer_source_mode=OfferSourceMode.FILE, fixtures_root=Path('tests/fixtures/linkedin'), criteria_path=Path('tests/fixtures/criteria-backend-madrid.yaml'), profile_path=Path('profile.example.md')); result = app.run_daily_selection(); print(app.format_selection(result))"
+uv run python -c "from job_helper.composition import OfferSourceMode, build_app; from pathlib import Path; app = build_app(offer_source_mode=OfferSourceMode.FILE, fixtures_root=Path('tests/fixtures/linkedin'), criteria_path=Path('tests/fixtures/criteria-backend-madrid.yaml'), profile_path=Path('profile.example.md'), data_dir=Path('data/tmp-daily-test')); result = app.run_daily_selection(); print(app.format_selection(result))"
 ```
 
-La salida muestra título, empresa, ubicación, modalidad, enlace, puntuación total, puntuaciones por dimensión, explicación, fortalezas y requisitos no cubiertos. Si ninguna oferta alcanza `fit_threshold`, el informe lo indica sin rellenar la lista.
+Comprueba: como mucho cinco ofertas; todas por encima del umbral; orden descendente; mensaje si no hay candidatas. `collect_offers` y `score_offers` siguen en `application/` para el detalle de exclusiones, cupos y puntuación.
 
 ## Puntuación de ofertas
 

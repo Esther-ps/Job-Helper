@@ -19,7 +19,6 @@ from job_helper.application.run_brake import (
     RiskDetectedError,
     RunBlockedError,
     RunBrake,
-    RunPersistenceError,
 )
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.human_pacer import between_steps_delay, startup_delay
@@ -27,6 +26,11 @@ from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.offer_fit import OfferFit, limit_daily_selection
 from job_helper.domain.volume_budget import VolumeBudget
 from job_helper.shared.errors import DomainError
+
+RUN_RESULT_FAILED = "failed"
+RUN_RESULT_COMPLETED = "completed"
+RUN_RESULT_COMPLETED_EMPTY = "completed_empty"
+RUN_RESULT_COMPLETED_PARTIAL = "completed_partial"
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +47,18 @@ class DailySelectionResult:
 
 def empty_selection_message(*, fit_threshold: int) -> str:
     return f"Ninguna oferta alcanza el umbral mínimo de encaje ({fit_threshold})."
+
+
+def resolve_run_result(
+    *,
+    selection: tuple[OfferFit, ...],
+    quota_partial: bool,
+) -> str:
+    if quota_partial:
+        return RUN_RESULT_COMPLETED_PARTIAL
+    if selection:
+        return RUN_RESULT_COMPLETED
+    return RUN_RESULT_COMPLETED_EMPTY
 
 
 def run_daily_offer_selection(
@@ -65,7 +81,7 @@ def run_daily_offer_selection(
     except RunBlockedError:
         raise
 
-    run_result = "failed"
+    run_result = RUN_RESULT_FAILED
     should_finish = True
     try:
         try:
@@ -77,7 +93,7 @@ def run_daily_offer_selection(
                 message="No se pudo leer el estado de ofertas procesadas.",
                 cause=cause,
             ) from cause
-        offers = _collect_with_quota_recovery(
+        offers, quota_partial = _collect_with_quota_recovery(
             criteria=criteria,
             budget=VolumeBudget(limits=criteria.limits),
             seen_ids=seen_ids,
@@ -95,7 +111,10 @@ def run_daily_offer_selection(
             fit_explainer=fit_explainer,
         )
         selection = limit_daily_selection(fits)
-        run_result = "completed" if selection else "completed_empty"
+        run_result = resolve_run_result(
+            selection=selection,
+            quota_partial=quota_partial,
+        )
         empty_message = (
             ""
             if selection
@@ -107,7 +126,7 @@ def run_daily_offer_selection(
         raise
     finally:
         if should_finish:
-            _safe_finish(brake, result=run_result)
+            _finish_run(brake, result=run_result)
 
 
 def _collect_with_quota_recovery(
@@ -119,7 +138,7 @@ def _collect_with_quota_recovery(
     brake: RunBrake,
     between_steps: Callable[[], float],
     step_sleep: Callable[[float], None],
-) -> tuple[JobOffer, ...]:
+) -> tuple[tuple[JobOffer, ...], bool]:
     try:
         collected, _budget = collect_offers(
             criteria=criteria,
@@ -130,18 +149,16 @@ def _collect_with_quota_recovery(
             between_steps=between_steps,
             sleep=step_sleep,
         )
-        return collected
+        return collected, False
     except OfferCollectionQuotaExceeded as exc:
-        return exc.partial_offers
+        return exc.partial_offers, True
 
 
-def _safe_finish(brake: RunBrake, *, result: str) -> None:
+def _finish_run(brake: RunBrake, *, result: str) -> None:
     try:
         brake.finish(result=result)
     except RuntimeError:
-        pass
-    except RunPersistenceError:
-        pass
+        return
 
 
 def format_daily_selection(fit: OfferFit) -> str:

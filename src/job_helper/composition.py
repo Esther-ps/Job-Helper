@@ -13,7 +13,7 @@ from job_helper.application.daily_offer_selection import (
 )
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
-from job_helper.application.run_brake import build_run_brake
+from job_helper.application.run_brake import build_run_brake, ensure_run_not_blocked
 from job_helper.domain.criteria import Criteria
 from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
 from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
@@ -53,12 +53,12 @@ class JobHelperApp:
     def run_daily_selection(self) -> DailySelectionResult:
         criteria = self.load_criteria()
         profile_text = self.load_profile_text()
-        score_store = self._score_store()
-        offer_memory = self._offer_memory()
-        fit_explainer = open_fit_explainer()
         blocker = FileRunBlocker(self.data_dir / "run-block")
         log_writer = JsonRunLog(self.data_dir / "runs.jsonl")
         brake = build_run_brake(blocker, log_writer)
+        score_store = self._score_store()
+        offer_memory = self._offer_memory()
+        fit_explainer = open_fit_explainer()
 
         if self.offer_source_mode is OfferSourceMode.FILE:
             root = self.fixtures_root or Path("tests/fixtures/linkedin")
@@ -73,6 +73,7 @@ class JobHelperApp:
                 fit_explainer=fit_explainer,
             )
 
+        ensure_run_not_blocked(blocker)
         session = ChromeSession(
             profile_dir=Path(".job-helper/chrome-profile"),
             port_file=self.data_dir / "chrome-port",

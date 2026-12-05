@@ -383,7 +383,7 @@ def test_empty_offers_does_not_call_explainer() -> None:
     assert explainer.calls == []
 
 
-def test_partial_results_when_later_put_fails() -> None:
+def test_put_failure_raises_offer_score_store_error() -> None:
     offers = (
         _card("first", description="Stack Python."),
         _card("second", description="Stack Python."),
@@ -391,15 +391,14 @@ def test_partial_results_when_later_put_fails() -> None:
     store = FakeOfferScoreStore(fail_put_on="second")
     memory = FakeOfferMemory()
 
-    result = _run(
-        offers=offers,
-        fit_explainer=None,
-        score_store=store,
-        offer_memory=memory,
-    )
+    with pytest.raises(OfferScoreStoreError):
+        _run(
+            offers=offers,
+            fit_explainer=None,
+            score_store=store,
+            offer_memory=memory,
+        )
 
-    assert len(result) == 1
-    assert result[0].offer.linkedin_id == "first"
     assert store.put_calls == ["first"]
 
 
