@@ -6,7 +6,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter prevista; solo llama a `composition.py` |
+| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter Notebook (`daily_shortlist.ipynb`); solo llama a `composition.py` (HTML en `application/notebook_*.py`) |
 | Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `RunLock`, `OfferSource`, `FitExplainer`, `OfferScoreStore`, `OfferMemory`; `RunBrake`, `build_run_brake`, `collect_offers`, `score_offers`, `run_daily_offer_selection`. El flujo diario pasa `collection_skip_ids` (puntuadas + excluidas con la misma huella de exclusiones) a `collect_offers` y luego `score_offers` |
 | Dominio | `src/job_helper/domain/**` | `JobOffer`, `OfferFit`, `score_offer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `build_linkedin_search_url`, `human_pacer`, `session_policy`, `risk_signal` |
 | Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `profile`, `run_block`, `run_log`, `file_offer_source`, `offer_score_sqlite`. `ai/`: `GroqFitExplainer`, `Mem0OfferMemory` (FastEmbed); LangChain y LangGraph previstos |
@@ -123,7 +123,7 @@ El adaptador `linkedin_offer_source` valida URLs de ficha. El parser `offer_page
 | --- | --- | --- |
 | `pyproject.toml` | Build | uv, Python 3.13 |
 | `playwright` (dependencia) | Platform | Solo `infrastructure/browser/` |
-| `jupyter` (dependencia) | Presentación | Solo notebooks |
+| `jupyter` (dependencia) | Presentación | `uv run jupyter notebook`; sin JupyterLab |
 | `groq`, `mem0ai`, `fastembed` (dependencias) | Infraestructura | Solo `infrastructure/ai/` |
 
 ## Errores de dominio y técnicos

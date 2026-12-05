@@ -1,0 +1,123 @@
+"""Presentación HTML del notebook."""
+
+from __future__ import annotations
+
+from tests.uniform_dimension_scores import uniform_dimension_scores
+
+from job_helper.application.daily_offer_selection import DailySelectionResult
+from job_helper.application.notebook_environment import (
+    ComponentHealth,
+    ComponentStatus,
+    EnvironmentReport,
+)
+from job_helper.application.notebook_presenter import (
+    build_selection_summary,
+    render_environment_html,
+    render_selection_html,
+)
+from job_helper.domain.job_offer import JobOffer, WorkModality
+from job_helper.domain.offer_fit import (
+    ExplanationFieldStatuses,
+    ExplanationStatus,
+    OfferDimensionScores,
+    OfferFit,
+    OfferScoreStatus,
+)
+
+
+def _offer(*, linkedin_id: str = "1", title: str = "Dev") -> JobOffer:
+    return JobOffer(
+        linkedin_id=linkedin_id,
+        title=title,
+        company="Acme",
+        location="Madrid",
+        modality=WorkModality.REMOTE,
+        description="Python",
+        salary_annual_eur=50_000,
+        seniority="mid",
+        contract_type="indefinido",
+        sector="tech",
+        url="https://example.com/job",
+    )
+
+
+def _fit(*, score: int = 80, title: str = "Dev") -> OfferFit:
+    return OfferFit(
+        offer=_offer(title=title),
+        score=score,
+        dimension_scores=uniform_dimension_scores(stack_fit=score, seniority=score),
+        explanation="Encaje razonable",
+        strengths=("Python",),
+        unmet_requirements=(),
+        status=OfferScoreStatus.SEEN,
+        explanation_status=ExplanationStatus.EVALUATED,
+        explanation_fields=ExplanationFieldStatuses.uniform(
+            ExplanationStatus.EVALUATED
+        ),
+    )
+
+
+def test_render_selection_escapes_html_in_title() -> None:
+    fit = _fit(title="<script>alert(1)</script>")
+    result = DailySelectionResult(offers=(fit,), empty_message="")
+    summary = build_selection_summary(result, fit_threshold=70, run_result="completed")
+    html_out = render_selection_html(result, summary=summary)
+    assert "<script>" not in html_out
+    assert "&lt;script&gt;" in html_out
+
+
+def test_summary_metrics() -> None:
+    result = DailySelectionResult(
+        offers=(_fit(score=90), _fit(score=70, title="B")),
+        empty_message="",
+    )
+    summary = build_selection_summary(
+        result, fit_threshold=65, run_result="completed_partial"
+    )
+    assert summary.count == 2
+    assert summary.max_score == 90
+    assert summary.average_score == 80.0
+    assert summary.run_result_label == "Completada parcialmente (límites de volumen)"
+
+
+def test_groq_not_evaluated_renders_sin_evaluar() -> None:
+    fit = OfferFit(
+        offer=_offer(),
+        score=75,
+        dimension_scores=OfferDimensionScores(
+            stack_fit=75,
+            seniority=75,
+            modality_and_location=75,
+            salary=75,
+            company_trust=75,
+            company_size=75,
+        ),
+        explanation="",
+        strengths=(),
+        unmet_requirements=(),
+        status=OfferScoreStatus.SEEN,
+        explanation_fields=ExplanationFieldStatuses.uniform(
+            ExplanationStatus.NOT_EVALUATED
+        ),
+    )
+    result = DailySelectionResult(offers=(fit,), empty_message="")
+    summary = build_selection_summary(result, fit_threshold=70, run_result="completed")
+    html_out = render_selection_html(result, summary=summary)
+    assert "Sin evaluar" in html_out
+
+
+def test_environment_report_renders_table() -> None:
+    report = EnvironmentReport(
+        ready=True,
+        components=(
+            ComponentStatus(
+                name="SQLite",
+                health=ComponentHealth.OK,
+                detail="ok",
+            ),
+        ),
+        messages=("Listo",),
+    )
+    html_out = render_environment_html(report)
+    assert "jh-env" in html_out
+    assert "Listo" in html_out

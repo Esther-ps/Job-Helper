@@ -27,11 +27,11 @@ El resultado de cada pasada es una lista corta, ordenada por encaje, con detalle
 | Fuentes de ofertas | **LinkedIn** (Chrome + Playwright) o **ficheros JSON** de prueba (sin red). |
 | Seguridad de ejecución | Pausas humanas, detección de riesgo, fichero `data/run-block` y registro en `data/runs.jsonl`. |
 | Persistencia | SQLite obligatorio para estado; Mem0 + Qdrant opcionales como memoria auxiliar. |
+| Interfaz Jupyter | Notebook `notebooks/daily_shortlist.ipynb`: comprobación de entorno, modos prueba/habitual, tarjetas visuales y resumen de la selección. |
 
 ## Pendiente (fuera del alcance actual)
 
-- Interfaz **Jupyter** como presentación principal.
-- Interfaz gráfica, envío automático de candidaturas o mensajes.
+- Interfaz gráfica distinta de Jupyter, envío automático de candidaturas o mensajes.
 - Programación automática de ejecuciones, **Langfuse**, borrado de datos antiguos.
 - Qdrant como buscador de ofertas del producto (solo almacén vectorial de Mem0).
 - Validación del parser HTML de LinkedIn contra el DOM real (hoy probado con **fixtures ficticios**).
@@ -49,6 +49,7 @@ Detalle de capas y módulos: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **Groq** (opcional) | API de chat para explicaciones de encaje. |
 | **Mem0** + **FastEmbed** (opcional) | Memoria semántica auxiliar en local; embeddings sin clave de API. |
 | **Qdrant** en Docker (opcional) | Almacén vectorial que usa Mem0. |
+| **Jupyter Notebook** | Interfaz principal (`uv run jupyter notebook`); clásico, sin JupyterLab. |
 | **pytest**, **ruff**, **import-linter** | Pruebas y calidad en local. |
 
 ## Cómo funciona (visión general)
@@ -101,7 +102,10 @@ Cada ejecución escribe en `data/runs.jsonl` un resultado: `completed`, `complet
 ```powershell
 cd ruta\a\Job-Helper
 uv sync
+uv run playwright install chromium
 ```
+
+El paquete `jupyter` (Notebook clásico) se instala con `uv sync`. No hace falta JupyterLab.
 
 ### 2. Perfil y criterios (datos ficticios en el repo)
 
@@ -132,7 +136,31 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 Groq y Qdrant no son necesarios para la puntuación ni para la selección base.
 
-### 4. Probar con datos ficticios (sin red ni datos personales)
+### 4. Abrir la interfaz Jupyter
+
+Desde la raíz del proyecto:
+
+```powershell
+uv run jupyter notebook
+```
+
+En el navegador, abre `notebooks/daily_shortlist.ipynb`. Ejecuta las celdas en orden.
+
+| Paso en el notebook | Qué hace |
+| --- | --- |
+| Comprobación del entorno | Valida `profile.md`, `criteria.yaml`, SQLite, bloqueos y estado de Groq/Mem0. |
+| Modo **Prueba** | Ofertas ficticias en JSON, carpeta `data/notebook-prueba`, sin red ni Groq/Mem0. |
+| Modo **Habitual** | Igual que la ejecución con LinkedIn (Chrome + Playwright) cuando proceda; respeta `run-block` y límites. |
+
+El notebook no guarda ofertas reales ni datos personales al versionarse: solo muestra resultados en la sesión.
+
+Para modo habitual con Groq o Mem0, arranca Jupyter con variables cargadas, por ejemplo:
+
+```powershell
+uv run --env-file .env jupyter notebook
+```
+
+### 5. Probar con datos ficticios (terminal, opcional)
 
 El modo `FILE` **no llama a Groq ni a Mem0** (memoria nula y sin explainer). No hace falta `.env` ni Docker. Usa plantillas y fixtures del repositorio; crea un `data/` aislado:
 
@@ -155,7 +183,7 @@ print(app.format_selection(result))
 
 Comprueba: como mucho **cinco** ofertas; todas ≥ `fit_threshold`; orden descendente; mensaje claro si no hay candidatas.
 
-### 5. Ejecutar con LinkedIn (tu perfil real)
+### 6. Ejecutar con LinkedIn (tu perfil real)
 
 1. Copia `profile.example.md` → `profile.md` y edítalo con tu información.
 2. Ajusta `criteria.yaml` a tus búsquedas.
@@ -203,6 +231,9 @@ Más detalle: [docs/security.md](docs/security.md), [docs/dpia.md](docs/dpia.md)
 | Mem0 / Qdrant fallan | `docker compose ps qdrant` y `QDRANT_URL`; la selección sigue sin Mem0. |
 | Error SQLite / `failed` en `runs.jsonl` | Permisos de escritura en `data/`; espacio en disco. |
 | Ofertas ya vistas | Comportamiento esperado: `seen_ids` en SQLite evita repetir ids procesados. |
+| El notebook no arranca | `uv sync`; ejecutar desde la raíz del proyecto para que Python encuentre `job_helper`. |
+| Modo prueba sin ofertas | Revisa el umbral en `tests/fixtures/criteria-backend-madrid.yaml`. |
+| «Sin evaluar» en tarjetas | Groq inactivo o sin respuesta válida; la puntuación local no cambia. |
 
 ## Calidad del código
 

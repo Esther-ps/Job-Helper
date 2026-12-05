@@ -5,7 +5,7 @@ Fecha: 2026-12-05.
 
 ## Descripción del sistema
 
-job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks previstos). El flujo expuesto es `build_app().run_daily_selection()`: carga perfil y criterios, recoge ofertas (`OfferSource`), puntúa con `score_offer` / `score_offers` y devuelve 0–5 ofertas por encima de `fit_threshold`. Groq (`GroqFitExplainer`) es opcional y solo explica; Mem0 es auxiliar y no sustituye a SQLite para ids procesados.
+job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). La interfaz principal es `notebooks/daily_shortlist.ipynb` (`uv run jupyter notebook`), que delega en `composition.py`. El flujo de negocio sigue siendo `build_app().run_daily_selection()`: carga perfil y criterios, recoge ofertas (`OfferSource`), puntúa con `score_offer` / `score_offers` y devuelve 0–5 ofertas por encima de `fit_threshold`. Groq (`GroqFitExplainer`) es opcional y solo explica; Mem0 es auxiliar y no sustituye a SQLite para ids procesados.
 
 Persistencia: `data/offer-scores.sqlite` (estado operativo); Mem0 con FastEmbed local, Qdrant en Docker (`data/qdrant-storage`), historial `data/mem0-history.db`; telemetría Mem0 desactivada antes del import. Registro de ejecuciones: `data/runs.jsonl` con `completed`, `completed_empty`, `completed_partial` o `failed`.
 
@@ -23,7 +23,7 @@ Fuente: docs/CONSTITUTION.md; README.md
 
 ## Modelos y datos
 
-Dependencias actuales: Playwright, Jupyter (dependencia, sin notebook de producto), Pydantic, groq, mem0ai, fastembed. El modelo de Groq lo fija la titular en `GROQ_MODEL` (solo explicación). Embeddings Mem0: FastEmbed `BAAI/bge-small-en-v1.5` en local. Sin dataset propio versionado.
+Dependencias actuales: Playwright, Jupyter Notebook (sin JupyterLab), Pydantic, groq, mem0ai, fastembed. El modelo de Groq lo fija la titular en `GROQ_MODEL` (solo explicación). Embeddings Mem0: FastEmbed `BAAI/bge-small-en-v1.5` en local. Sin dataset propio versionado.
 
 Fuente: pyproject.toml; `.env.example`; `src/job_helper/infrastructure/ai/groq_fit_model.py`
 
