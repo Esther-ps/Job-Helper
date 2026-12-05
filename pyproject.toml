@@ -9,6 +9,9 @@ dependencies = [
     "jupyter>=1.1.0",
     "pydantic>=2.0",
     "pyyaml>=6.0.4",
+    "groq>=1.7.0",
+    "mem0ai>=2.2.1",
+    "fastembed>=0.9.1",
 ]
 
 [dependency-groups]
@@ -27,7 +30,8 @@ packages = ["src/job_helper"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
+addopts = ["--import-mode=importlib"]
 
 [tool.ruff]
 line-length = 88
@@ -81,6 +85,22 @@ forbidden_modules = [
     "langgraph",
     "langgraph_prebuilt",
     "langsmith",
+]
+
+[[tool.importlinter.contracts]]
+name = "Sin Groq, Mem0 ni FastEmbed fuera de ai"
+type = "forbidden"
+source_modules = [
+    "job_helper.domain",
+    "job_helper.application",
+    "job_helper.infrastructure.browser",
+    "job_helper.infrastructure.storage",
+    "job_helper.composition",
+]
+forbidden_modules = [
+    "groq",
+    "mem0",
+    "fastembed",
 ]
 
 [[tool.importlinter.contracts]]

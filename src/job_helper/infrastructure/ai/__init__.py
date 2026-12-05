@@ -1,4 +1,5 @@
-"""LangChain y LangGraph (futuro; única capa que puede importarlos).
+"""Integraciones de IA (Groq, Mem0, LangChain y LangGraph).
 
-Mem0, Qdrant y SQLite están previstos, no implementados.
+Groq y Mem0 viven solo en este paquete; la aplicación usa los puertos
+``FitExplainer`` y ``OfferMemory``.
 """

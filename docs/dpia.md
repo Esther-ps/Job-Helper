@@ -1,28 +1,28 @@
 <!-- setup-compliance sha256=f4fa594df9d831d627bfeb7320a9b3220a44caf2d4e973fe5d787fe2175d152a -->
 # Evaluación de impacto en la protección de datos (DPIA)
 
-Reglamento (UE) 2016/679, art. 35. Fecha: 2026-12-03.
+Reglamento (UE) 2016/679, art. 35. Fecha: 2026-12-04.
 
 ## Datos del proyecto
 
 - **Rol en el tratamiento:** Pendiente de declaración por la titular; la constitución no tiene sección «Datos personales» y no se amplía en esta entrega.
 - **Interesados:** Titular (perfil y criterios) y terceros visibles en las ofertas de LinkedIn que se listan y abren.
 - **Categorías especiales:** No se tratan categorías del art. 9 RGPD en esta entrega.
-- **Estado de la DPIA:** Sin evaluación formal aprobada. Esta entrega documenta el tratamiento automatizado de ofertas con minimización y nota de riesgo (DP-14; RGPD 35).
+- **Estado de la DPIA:** Sin evaluación formal aprobada. Esta entrega documenta la recogida de ofertas, la puntuación local y el envío a Groq de perfil y texto de oferta para explicar encaje (DP-14; RGPD 35).
 
-Fuente: docs/CONSTITUTION.md (sin sección «Datos personales»); `src/job_helper/application/offer_collection.py`
+Fuente: docs/CONSTITUTION.md (sin sección «Datos personales»); `src/job_helper/application/offer_collection.py`; `src/job_helper/infrastructure/ai/groq_fit_model.py`
 
 > **Hueco:** La constitución no declara datos personales; la titular debe fijar el rol y la base jurídica definitiva antes de tratar datos reales de candidatura.
 
 ## 1. Descripción del tratamiento y sus fines
 
-Ayuda personal a buscar empleo: la titular copia plantillas a `profile.md` y `criteria.yaml` en local (ignorados por git), rellena perfil libre y criterios estructurados. `collect_offers`, con el puerto `OfferSource` y sus adaptadores, lista tarjetas y abre fichas de LinkedIn; la titular decide las candidaturas. No hay servidor central en el diseño v1.
+Ayuda personal a buscar empleo: la titular copia plantillas a `profile.md` y `criteria.yaml` en local (ignorados por git), rellena perfil libre y criterios estructurados. `collect_offers` lista tarjetas y abre fichas de LinkedIn; el llamador pasa `seen_ids=score_store.seen_ids()` (ids vistos y descartados persistidos en SQLite). `score_offers` puntúa en el PC con `score_offer`; solo SQLite decide qué ids ya se procesaron (Mem0 es memoria auxiliar). Groq recibe el texto de `profile.md`, la rúbrica y preferencias de `Criteria`, los campos de `JobOffer` (incluye la descripción) y la puntuación ya calculada, solo para redactar explicación; las respuestas se validan antes de guardarse. No se envían datos de contacto (no hay ese campo en `JobOffer`) ni el almacén local. Finalidad: puntuación de encaje local y texto de apoyo; la titular decide las candidaturas. SQLite vive en `data/offer-scores.sqlite` (incluye puntuación por dimensión); Mem0 usa Qdrant en Docker (`data/qdrant-storage`), `data/mem0-history.db` y caché `data/huggingface`, con FastEmbed local (sin API) y telemetría desactivada antes de cargar el SDK. El único destino externo de perfil y texto de oferta es Groq, y solo si hay explicación. Para borrar las copias locales se eliminan a mano esos caminos o la carpeta `data/`.
 
-Fuente: README.md; .gitignore; profile.example.md; criteria.example.yaml
+Fuente: README.md; .gitignore; profile.example.md; `src/job_helper/infrastructure/ai/groq_fit_model.py`
 
 ## 2. Necesidad y proporcionalidad
 
-Minimización: solo los atributos de `JobOffer` necesarios para acotar candidaturas; plantillas en el repo con datos ficticios. El contacto visible en la ficha no se guarda ni se reutiliza fuera del proceso, y los ids vistos no se persisten entre ejecuciones en esta entrega. Conservación: local bajo control de la titular; sin backup en el repositorio.
+Minimización: plantillas en el repo con datos ficticios; el contacto visible en la ficha no se guarda. SQLite y Mem0 persisten `linkedin_id`, estado, puntuación y motivos; no persisten la descripción ni datos de contacto. Conservación: local bajo control de la titular, más el envío a Groq para explicar (opcional); FastEmbed sin API; sin backup en el repositorio.
 
 Fuente: README.md; docs/CONSTITUTION.md, sección «Principios»; `src/job_helper/application/offer_collection.py`
 
@@ -35,11 +35,12 @@ Fuente: README.md; docs/CONSTITUTION.md, sección «Principios»; `src/job_helpe
 | Filtración de perfil real al remoto git | Media | Alta | DP-01; art. 5 RGPD; DP-11; art. 32 RGPD |
 | Exposición de sesión de navegador al automatizar LinkedIn | Media | Media | DP-11; art. 32 RGPD |
 | Recogida automatizada de ofertas de terceros | Media | Media | DP-14; art. 35 RGPD |
-| Inferencias de un futuro modelo sobre datos de perfil | Baja (IA no integrada) | Media | DP-08; art. 22 (revisar si aplica) |
+| Inferencias de Groq sobre perfil y ofertas | Media | Media | DP-08; art. 22 (revisar si aplica) |
+| Envío de perfil y texto de oferta a Groq | Media | Media | DP-10; RGPD 28 |
 
 Fuente: docs/CONSTITUTION.md; docs/security.md
 
-> **Nota DP-14 (RGPD 35):** la recogida automatizada de ofertas ya está en código; no hay perfilado, predicción ni decisiones sobre terceros. La titular acepta el riesgo en entorno personal. Si se integra IA o se incorporan proveedores externos, revisar esta evaluación antes de tratar datos con ellos.
+> **Nota DP-14 (RGPD 35):** las reglas locales puntúan el encaje; Groq redacta texto de apoyo. No hay decisión automatizada sobre terceros ni sobre candidaturas. La titular acepta el riesgo en entorno personal. Revisar esta evaluación si cambia el proveedor o si se envían más campos.
 
 ## 4. Medidas previstas
 
@@ -47,9 +48,9 @@ Fuente: docs/CONSTITUTION.md; docs/security.md
 | --- | --- | --- |
 | Filtración git | `profile.md` y `criteria.yaml` en `.gitignore`; revisión antes de commit | Hecha en repo |
 | Sesión navegador | Uso local de Chrome; sin credenciales en git | Parcial |
-| Recogida automatizada | `OfferSource` con ids vistos, exclusiones y cupos; contacto de ficha no persistido; sin persistencia de ids entre ejecuciones | Hecha en código |
-| Inferencias modelo | Humano decide ofertas; lista acotada 0–5 | Prevista en producto |
-| Proveedores externos de IA o nube | Decisión pendiente; revisar DPIA y contrato de encargado antes de enviar datos | Pendiente |
+| Recogida automatizada | `collect_offers` con `seen_ids=score_store.seen_ids()`, exclusiones y cupos; contacto de ficha no persistido | Hecha en código |
+| Inferencias modelo | Humano decide candidaturas; puntuación, umbral y orden locales; lista acotada 0–5 | Hecha en código |
+| Envío a Groq | Solo perfil, criterios y campos de `JobOffer` para explicar; clave en `.env` ignorado; Mem0 (FastEmbed) y SQLite locales sin descripción ni contacto | Hecha en código |
 
 Fuente: .gitignore; docs/CONSTITUTION.md; `src/job_helper/application/offer_collection.py`
 
@@ -60,14 +61,14 @@ Fuente: .gitignore; docs/CONSTITUTION.md; `src/job_helper/application/offer_coll
 - **Retención documentada:**
 - **Ámbito y acceso:**
 
-Fuente: entrevista (2026-12-03)
+Fuente: README.md; pyproject.toml (sin Langfuse)
 
 > **Hueco:** No hay Langfuse ni otro registro local activo (`traceMonitoring` ausente en detect).
 
 ## Revisión
 
-La titular del proyecto revisa esta evaluación al declarar datos personales en la constitución, al integrar IA o al incorporar proveedores externos de IA o nube. Esta entrega documenta la recogida automatizada de ofertas sin ampliar la constitución.
+La titular del proyecto revisa esta evaluación al declarar datos personales en la constitución, al cambiar de proveedor de IA o al enviar más categorías de datos. Esta entrega documenta la puntuación local, el envío a Groq para explicar y la persistencia local sin ampliar la constitución.
 
-Fuente: entrevista (2026-12-03)
+Fuente: docs/CONSTITUTION.md; `src/job_helper/infrastructure/ai/groq_fit_model.py`
 
 Documento orientativo: no certifica cumplimiento ni es asesoramiento jurídico.

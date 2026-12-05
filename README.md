@@ -4,7 +4,7 @@ Copyright (C) 2026 Esther Patiño
 
 Licencia [GNU General Public License v3.0](LICENSE).
 
-Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La recogida de ofertas v1 ya lista tarjetas y abre fichas mediante el puerto `OfferSource`. El proveedor de IA está pendiente de decisión y el notebook Jupyter llega en pasos posteriores.
+Ayuda personal para buscar empleo en tu PC con Windows. El dominio modela criterios, exclusiones y presupuesto de volumen; la sesión de Chrome por CDP, el ritmo humano de pausas y el freno de ejecución (`RunBrake`) están en el código. La recogida de ofertas v1 lista tarjetas y abre fichas mediante el puerto `OfferSource`. `score_offers` puntúa esas ofertas con reglas locales (`score_offer`); Groq, si está configurado, solo redacta la explicación. El notebook Jupyter llega en pasos posteriores.
 
 ## Requisitos
 
@@ -22,7 +22,7 @@ uv sync
 
 En el repositorio solo hay plantillas con datos ficticios:
 
-- `profile.md` — texto libre para el modelo.
+- `profile.md` — texto libre del perfil (reglas de puntuación y, si hay Groq, explicación).
 - `criteria.yaml` — criterios estructurados para el script (validación vía `load_criteria`). `fit_threshold` va de 0 a 100.
 
 Desde la raíz del proyecto, en PowerShell:
@@ -54,11 +54,38 @@ Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en
 
 ## Recogida de ofertas
 
-`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. El cupo se comprueba antes de navegar (`ensure_search_available` y `ensure_offer_available`) y se consume solo tras el éxito; una ficha cuyo id no coincide con el de la tarjeta se rechaza sin consumir el cupo de apertura. Si el cupo se agota tras haber avanzado en la misma ejecución, se lanza `OfferCollectionQuotaExceeded` con las ofertas acumuladas y el presupuesto actualizado. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
+`OfferSource` (`job_helper.application.offer_source`) define dos operaciones: listar tarjetas de una búsqueda y abrir la ficha de una tarjeta. `collect_offers` (`job_helper.application.offer_collection`) aplica ids ya vistos, exclusiones en tarjeta y en ficha, deduplicación y los cupos de `VolumeBudget` antes de devolver las ofertas. El llamador pasa `seen_ids=score_store.seen_ids()` (ids vistos y descartados persistidos). `score_offers` no llama a `collect_offers`; `composition.build_app` no cablea este paso. El cupo se comprueba antes de navegar (`ensure_search_available` y `ensure_offer_available`) y se consume solo tras el éxito; una ficha cuyo id no coincide con el de la tarjeta se rechaza sin consumir el cupo de apertura. Si el cupo se agota tras haber avanzado en la misma ejecución, se lanza `OfferCollectionQuotaExceeded` con las ofertas acumuladas y el presupuesto actualizado. Los adaptadores están en `infrastructure/browser/linkedin_offer_source.py` (LinkedIn con Playwright tras `ChromeSession.connect`) y en `infrastructure/storage/file_offer_source.py` (importación desde ficheros JSON sin red). Los datos de contacto visibles en la ficha no se guardan.
 
-## Proveedor de IA (pendiente de decisión)
+## Puntuación de ofertas
 
-El proveedor de IA y su despliegue no están decididos en esta entrega. LangChain y LangGraph están previstos solo en `src/job_helper/infrastructure/ai/`; no hay modelo ni servicio fijado. Mem0 (memoria), Qdrant (búsqueda vectorial) y SQLite (persistencia local) también están previstos, **no implementados**.
+`score_offer` (`job_helper.domain.offer_scoring`) calcula un entero 0–100: media ponderada de las seis dimensiones de `Criteria.rubric` (`stack_fit`, `seniority`, `modality_and_location`, `salary`, `company_trust`, `company_size`). Devuelve también la puntuación de cada dimensión. El encaje de stack usa solo la sección `## Stack` del perfil (`### Dominado` y `### En aprendizaje`): media ponderada por tecnología (peso 100 dominado, 50 en aprendizaje), sin bonificaciones que superen 100. Misma oferta, mismo perfil y mismos criterios producen la misma cifra. `score_offers` (`job_helper.application.offer_scoring`) aplica esa función a cada `JobOffer` pendiente, con `Criteria` y el texto de `profile.md` (`load_profile`). Groq (`GroqFitExplainer` en `infrastructure/ai/`) es opcional: recibe perfil, criterios, campos de `JobOffer` (incluye la descripción) y la puntuación ya calculada, y redacta explicación breve, fortalezas y requisitos no cubiertos. No calcula ni altera la cifra; si el JSON trae `score`, se descarta. Las explicaciones se validan antes de guardarse; si fallan la validación o la llamada, la valoración sigue con textos vacíos. Sin `GROQ_API_KEY`, sin modelo o si la llamada falla, la valoración sigue igual. `JobOffer` no tiene campo de contacto. Las ofertas con puntuación estrictamente menor que `limits.fit_threshold` no salen; el resto se ordena de mayor a menor puntuación.
+
+Variables en `.env` (gitignore). No subas `.env` al repositorio. Crea el fichero solo si aún no existe; si ya tienes claves locales, añade las variables nuevas sin sobrescribirlo:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Si .env ya existe, abre .env y .env.example y copia solo las líneas que falten
+# (p. ej. QDRANT_URL=http://localhost:6333).
+uv run --env-file .env python -c "print('entorno cargado')"
+```
+
+Ejemplo con explicación Groq y Qdrant local (tras `docker compose up -d qdrant`): las variables mínimas son `GROQ_API_KEY`, `GROQ_MODEL` y `QDRANT_URL=http://localhost:6333`.
+
+SQLite (`SqliteOfferScoreStore` en `infrastructure/storage/`) es el estado operativo: en `data/offer-scores.sqlite` guarda `linkedin_id`, visto o descartado, puntuación total, puntuación por dimensión y motivos. Mem0 (`Mem0OfferMemory` en `infrastructure/ai/`) es memoria semántica auxiliar de los mismos hechos, con FastEmbed local (`BAAI/bge-small-en-v1.5`, sin clave), historial `data/mem0-history.db`, caché FastEmbed en `data/fastembed-cache`, respaldo Hugging Face en `data/huggingface` y vectores en Qdrant (servidor Docker, no embebido). La telemetría de Mem0 va desactivada antes de cargar el SDK (`MEM0_TELEMETRY=False`). Si hay clave Groq, Mem0 puede declarar un LLM Groq; `remember` usa `infer=False`. Un fallo al recordar no aborta la valoración. No se persisten la descripción completa ni datos de contacto. `score_offers` omite ids de `score_store.seen_ids()` y no repite el mismo `linkedin_id` dentro de una ejecución. El llamador reutiliza `seen_ids=score_store.seen_ids()` en `collect_offers`.
+
+### Qdrant (Mem0)
+
+Mem0 necesita Qdrant en marcha. Asegúrate de que `.env` define `QDRANT_URL=http://localhost:6333` (o la URL de tu instancia), sin machacar un `.env` que ya tengas.
+
+```powershell
+docker compose up -d qdrant
+docker compose ps qdrant
+curl http://localhost:6333/healthz
+```
+
+Para parar el contenedor sin borrar datos: `docker compose stop qdrant`. Los datos persisten en `data/qdrant-storage/` (dentro de `data/`, gitignore).
+
+La suite por defecto no llama a Groq, no exige Docker y no abre Qdrant: sustituye los puertos `FitExplainer` y `OfferMemory` y usa SQLite temporal o en memoria.
 
 ## Tests y lint
 
