@@ -15,6 +15,7 @@ from job_helper.domain.offer_fit import (
     sort_by_score_desc,
 )
 from job_helper.domain.offer_scoring import score_offer
+from job_helper.domain.sensitive_text import redact_contact_text
 from job_helper.shared.errors import DomainError
 
 
@@ -158,6 +159,7 @@ def _explain_offer(
     safe = sanitize_fit_explanation(
         explained,
         offer_description=offer.description,
+        prompt_offer_description=redact_contact_text(offer.description),
     )
     return (
         safe.explanation,

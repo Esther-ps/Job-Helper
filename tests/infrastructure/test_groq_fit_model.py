@@ -25,8 +25,8 @@ from job_helper.domain.criteria import (
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
 from job_helper.infrastructure.ai.groq_fit_model import (
-    _SYSTEM_PROMPT,
     GroqFitExplainer,
+    _system_prompt,
 )
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -117,6 +117,46 @@ def _explainer(
     model: str = "test-model",
 ) -> GroqFitExplainer:
     return GroqFitExplainer(api_key=api_key, model=model, client=client)
+
+
+def test_explain_omits_url_and_linkedin_id_from_groq_payload(example_criteria) -> None:
+    client = _mock_client(
+        content=json.dumps(
+            {
+                "explanation": "Encaje aceptable.",
+                "strengths": [],
+                "unmet_requirements": [],
+            }
+        )
+    )
+    explainer = _explainer(client)
+    linkedin_id = "9876543210"
+    offer = _offer(linkedin_id=linkedin_id).model_copy(
+        update={
+            "url": (
+                "https://jobs.example.test/apply"
+                "?jobId=abc&contact=recruiter@secret.test"
+            ),
+        }
+    )
+
+    explainer.explain(
+        offer,
+        criteria=example_criteria,
+        profile_text="Perfil breve.",
+        score=70,
+    )
+
+    user_message = client.chat.completions.create.call_args.kwargs["messages"][1][
+        "content"
+    ]
+    payload = json.loads(user_message)
+    offer_block = payload["offer"]
+    assert "url" not in offer_block
+    assert "linkedin_id" not in offer_block
+    assert linkedin_id not in user_message
+    assert "recruiter@secret.test" not in user_message
+    assert "jobs.example.test/apply" not in user_message
 
 
 def test_explain_redacts_contact_before_sending_payload(example_criteria) -> None:
@@ -232,20 +272,58 @@ def test_explain_uses_json_schema_without_score(example_criteria) -> None:
     assert "offer" in user_message
 
 
-def test_system_prompt_does_not_penalize_missing_salary_size_or_trust() -> None:
+def test_system_prompt_does_not_penalize_missing_salary_when_rule_allows() -> None:
+    prompt = _system_prompt(
+        rules=ScoringRules(missing_salary_does_not_penalize=True),
+    )
     assert (
         "No inventes salario anual, tamaño de empresa ni señales de confianza."
-        in _SYSTEM_PROMPT
+        in prompt
     )
-    assert (
-        "Si falta salario, tamaño o confianza en la oferta, no penalices ese aspecto"
-        in _SYSTEM_PROMPT
+    assert "no lo presentes como penalización" in prompt
+
+
+def test_system_prompt_allows_missing_salary_penalty_when_rule_disabled() -> None:
+    prompt = _system_prompt(
+        rules=ScoringRules(missing_salary_does_not_penalize=False),
     )
+    assert "puede ser baja en esa dimensión" in prompt
 
 
 def test_system_prompt_does_not_recalculate_domain_score() -> None:
-    assert "no la recalcules" in _SYSTEM_PROMPT
-    assert "reglas objetivas" in _SYSTEM_PROMPT
+    prompt = _system_prompt(rules=ScoringRules(missing_salary_does_not_penalize=True))
+    assert "no la recalcules" in prompt
+    assert "reglas objetivas" in prompt
+
+
+def test_explain_system_prompt_reflects_criteria_salary_rule(example_criteria) -> None:
+    client = _mock_client(
+        content=json.dumps(
+            {
+                "explanation": "Encaje aceptable.",
+                "strengths": [],
+                "unmet_requirements": [],
+            }
+        )
+    )
+    explainer = _explainer(client)
+    strict_rules = example_criteria.model_copy(
+        update={
+            "rules": ScoringRules(missing_salary_does_not_penalize=False),
+        }
+    )
+
+    explainer.explain(
+        _offer(),
+        criteria=strict_rules,
+        profile_text="Perfil breve.",
+        score=40,
+    )
+
+    system_message = client.chat.completions.create.call_args.kwargs["messages"][0][
+        "content"
+    ]
+    assert "puede ser baja en esa dimensión" in system_message
 
 
 def test_explain_rejects_empty_explanation(example_criteria) -> None:

@@ -57,10 +57,17 @@ def redact_contact_text(value: str) -> str:
     return re.sub(r"\s{2,}", " ", redacted).strip()
 
 
+def normalize_comparable_text(value: str) -> str:
+    """Colapsa espacios y saltos de línea para comparar textos equivalentes."""
+    cleaned = strip_control_characters(value)
+    collapsed = re.sub(r"\s+", " ", cleaned).strip()
+    return normalize_text(collapsed)
+
+
 def text_reproduces_source(text: str, source: str) -> bool:
     """Verdadero si ``text`` repite un bloque largo de ``source``."""
-    cleaned_text = normalize_text(strip_control_characters(text))
-    cleaned_source = normalize_text(strip_control_characters(source))
+    cleaned_text = normalize_comparable_text(text)
+    cleaned_source = normalize_comparable_text(source)
     if not cleaned_text or not cleaned_source:
         return False
     if len(cleaned_source) < _MIN_DESCRIPTION_SNIPPET:

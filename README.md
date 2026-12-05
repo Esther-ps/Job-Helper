@@ -60,10 +60,12 @@ Las pausas se calculan en dominio (`human_pacer`); el `time.sleep` real está en
 
 `score_offer` (`job_helper.domain.offer_scoring`) calcula un entero 0–100: media ponderada de las seis dimensiones de `Criteria.rubric` (`stack_fit`, `seniority`, `modality_and_location`, `salary`, `company_trust`, `company_size`). Devuelve también la puntuación de cada dimensión. El encaje de stack usa solo la sección `## Stack` del perfil (`### Dominado` y `### En aprendizaje`): media ponderada por tecnología (peso 100 dominado, 50 en aprendizaje), sin bonificaciones que superen 100. Misma oferta, mismo perfil y mismos criterios producen la misma cifra. `score_offers` (`job_helper.application.offer_scoring`) aplica esa función a cada `JobOffer` pendiente, con `Criteria` y el texto de `profile.md` (`load_profile`). Groq (`GroqFitExplainer` en `infrastructure/ai/`) es opcional: recibe perfil, criterios, campos de `JobOffer` (incluye la descripción) y la puntuación ya calculada, y redacta explicación breve, fortalezas y requisitos no cubiertos. No calcula ni altera la cifra; si el JSON trae `score`, se descarta. Las explicaciones se validan antes de guardarse; si fallan la validación o la llamada, la valoración sigue con textos vacíos. Sin `GROQ_API_KEY`, sin modelo o si la llamada falla, la valoración sigue igual. `JobOffer` no tiene campo de contacto. Las ofertas con puntuación estrictamente menor que `limits.fit_threshold` no salen; el resto se ordena de mayor a menor puntuación.
 
-Variables en `.env` (gitignore). Copia `.env.example` a `.env` y rellena lo que uses (`GROQ_API_KEY`, `GROQ_MODEL`, `QDRANT_URL`, etc.); no subas `.env` al repositorio. Para que `uv` cargue el fichero al ejecutar:
+Variables en `.env` (gitignore). No subas `.env` al repositorio. Crea el fichero solo si aún no existe; si ya tienes claves locales, añade las variables nuevas sin sobrescribirlo:
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Si .env ya existe, abre .env y .env.example y copia solo las líneas que falten
+# (p. ej. QDRANT_URL=http://localhost:6333).
 uv run --env-file .env python -c "print('entorno cargado')"
 ```
 
@@ -73,7 +75,7 @@ SQLite (`SqliteOfferScoreStore` en `infrastructure/storage/`) es el estado opera
 
 ### Qdrant (Mem0)
 
-Mem0 necesita Qdrant en marcha. Copia `.env.example` a `.env` y deja `QDRANT_URL=http://localhost:6333` (o la URL de tu instancia).
+Mem0 necesita Qdrant en marcha. Asegúrate de que `.env` define `QDRANT_URL=http://localhost:6333` (o la URL de tu instancia), sin machacar un `.env` que ya tengas.
 
 ```powershell
 docker compose up -d qdrant

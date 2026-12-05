@@ -138,6 +138,20 @@ Go
     )
 
 
+def test_dimension_stack_fit_matches_asp_net_core_phrase() -> None:
+    offer = _offer(
+        "dotnet",
+        description="Desarrollo con ASP.NET Core y despliegue en Azure.",
+    )
+    profile = """## Stack
+
+### Dominado
+
+ASP.NET Core
+"""
+    assert dimension_stack_fit(offer, profile_text=profile) == 100
+
+
 def test_dimension_stack_fit_ignores_words_outside_stack_section() -> None:
     offer = _offer("py", description="Python backend.")
     profile = """## Resumen

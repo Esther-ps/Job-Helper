@@ -16,6 +16,14 @@ _FASTEMBED_DIMS = 384
 _KNOWN_IDS_TOP_K = 10_000
 _DEFAULT_QDRANT_URL = "http://localhost:6333"
 _QDRANT_COLLECTION = "offer_fits"
+_EMBEDDINGS_ONLY_LLM: dict[str, Any] = {
+    "provider": "lmstudio",
+    "config": {
+        "model": "job-helper-unused",
+        "api_key": "lm-studio",
+        "lmstudio_base_url": "http://127.0.0.1:9",
+    },
+}
 
 
 class Mem0OfferMemory:
@@ -106,6 +114,9 @@ def _memory_from_config(config: dict[str, Any]) -> Any:
 def _pin_local_persistence_env(data_dir: Path) -> None:
     os.environ["MEM0_TELEMETRY"] = "False"
     data_dir.mkdir(parents=True, exist_ok=True)
+    mem0_dir = data_dir / "mem0"
+    mem0_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["MEM0_DIR"] = str(mem0_dir)
     fastembed_cache = data_dir / "fastembed-cache"
     fastembed_cache.mkdir(parents=True, exist_ok=True)
     os.environ["FASTEMBED_CACHE_PATH"] = str(fastembed_cache)
@@ -149,6 +160,8 @@ def _build_mem0_config(
                 "api_key": groq_api_key,
             },
         }
+    else:
+        config["llm"] = dict(_EMBEDDINGS_ONLY_LLM)
     return config
 
 

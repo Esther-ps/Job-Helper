@@ -50,6 +50,7 @@ def test_pin_local_persistence_disables_telemetry_and_pins_hf_home(
     assert os.environ["MEM0_TELEMETRY"] == "False"
     assert Path(os.environ["HF_HOME"]) == tmp_path / "huggingface"
     assert Path(os.environ["FASTEMBED_CACHE_PATH"]) == tmp_path / "fastembed-cache"
+    assert Path(os.environ["MEM0_DIR"]) == tmp_path / "mem0"
 
 
 def test_build_mem0_config_uses_qdrant_url_from_env(
@@ -65,7 +66,7 @@ def test_build_mem0_config_uses_fastembed_without_groq_llm(tmp_path: Path) -> No
     config = _build_mem0_config(tmp_path, groq_api_key="", groq_model="")
 
     assert config["embedder"]["provider"] == "fastembed"
-    assert "llm" not in config
+    assert config["llm"]["provider"] == "lmstudio"
     assert config["vector_store"]["config"]["url"] == "http://localhost:6333"
     assert "path" not in config["vector_store"]["config"]
     assert config["history_db_path"] == str(tmp_path / "mem0-history.db")
@@ -73,7 +74,7 @@ def test_build_mem0_config_uses_fastembed_without_groq_llm(tmp_path: Path) -> No
 
 def test_build_mem0_config_adds_groq_llm_only_when_both_set(tmp_path: Path) -> None:
     without = _build_mem0_config(tmp_path, groq_api_key="", groq_model="k")
-    assert "llm" not in without
+    assert without["llm"]["provider"] == "lmstudio"
 
     with_llm = _build_mem0_config(
         tmp_path,
@@ -104,7 +105,30 @@ def test_constructs_without_groq_api_key(
 
     config = captured["config"]
     assert config["embedder"]["provider"] == "fastembed"
-    assert "llm" not in config
+    assert config["llm"]["provider"] == "lmstudio"
+
+
+def test_open_offer_memory_uses_embeddings_only_llm_without_groq_credentials(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    captured: dict = {}
+
+    def fake_from_config(config: dict) -> MagicMock:
+        captured["config"] = config
+        return MagicMock()
+
+    with patch(
+        "job_helper.infrastructure.ai.mem0_offer_memory._memory_from_config",
+        side_effect=fake_from_config,
+    ):
+        offer_memory = open_offer_memory(data_dir=tmp_path)
+
+    assert not isinstance(offer_memory, NullOfferMemory)
+    assert captured["config"]["llm"]["provider"] == "lmstudio"
 
 
 def test_injected_memory_skips_from_config(tmp_path: Path) -> None:

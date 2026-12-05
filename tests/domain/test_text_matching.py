@@ -31,3 +31,8 @@ def test_technology_cpp_does_not_match_isolated_c() -> None:
 
 def test_technology_csharp_matches() -> None:
     assert contains_whole_phrase("Experiencia en C# y .NET", "C#")
+
+
+def test_technology_asp_net_core_matches_across_tokenization() -> None:
+    haystack = "Buscamos perfil con ASP.NET Core y SQL Server."
+    assert contains_whole_phrase(haystack, "ASP.NET Core")

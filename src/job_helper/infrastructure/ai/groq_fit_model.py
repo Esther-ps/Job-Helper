@@ -9,24 +9,36 @@ from typing import Any
 from groq import Groq
 
 from job_helper.application.fit_explainer import FitExplanation
-from job_helper.domain.criteria import Criteria
+from job_helper.domain.criteria import Criteria, ScoringRules
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.sensitive_text import redact_contact_text, redact_offer_mapping
 
-_SYSTEM_PROMPT = """\
-Eres un asistente que explica el encaje entre ofertas de empleo y un perfil \
-profesional.
-La puntuación 0-100 ya está calculada con reglas objetivas; no la recalcules \
-ni la contradigas.
-Devuelve solo JSON válido según el esquema solicitado.
-Reglas:
-- No inventes salario anual, tamaño de empresa ni señales de confianza.
-- Si falta salario, tamaño o confianza en la oferta, no penalices ese \
-aspecto en el texto.
-- La explicación debe ser breve (1-3 frases) y coherente con la puntuación \
-recibida.
-- strengths y unmet_requirements: listas de frases cortas (pueden estar vacías).
-"""
+
+def _system_prompt(*, rules: ScoringRules) -> str:
+    salary_rule = (
+        "Si falta salario anual en la oferta, no lo presentes como penalización; "
+        "las reglas locales ya lo tratan como neutro."
+        if rules.missing_salary_does_not_penalize
+        else "Si falta salario anual en la oferta, la puntuación de dominio "
+        "puede ser baja en esa dimensión; puedes mencionarlo si encaja con "
+        "domain_score."
+    )
+    return (
+        "Eres un asistente que explica el encaje entre ofertas de empleo y un "
+        "perfil profesional.\n"
+        "La puntuación 0-100 ya está calculada con reglas objetivas; no la "
+        "recalcules ni la contradigas.\n"
+        "Devuelve solo JSON válido según el esquema solicitado.\n"
+        "Reglas:\n"
+        "- No inventes salario anual, tamaño de empresa ni señales de confianza.\n"
+        f"- {salary_rule}\n"
+        "- Si faltan tamaño de empresa o señales de confianza, no penalices ese "
+        "aspecto en el texto.\n"
+        "- La explicación debe ser breve (1-3 frases) y coherente con la "
+        "puntuación recibida.\n"
+        "- strengths y unmet_requirements: listas de frases cortas (pueden estar "
+        "vacías)."
+    )
 
 _RESPONSE_SCHEMA: dict[str, Any] = {
     "name": "offer_fit_explanation",
@@ -96,7 +108,7 @@ class GroqFitExplainer:
         user_content = json.dumps(payload, ensure_ascii=False, indent=2)
         completion = self._client.chat.completions.create(
             messages=[
-                {"role": "system", "content": _SYSTEM_PROMPT},
+                {"role": "system", "content": _system_prompt(rules=criteria.rules)},
                 {"role": "user", "content": user_content},
             ],
             model=self._model,
@@ -113,8 +125,23 @@ class GroqFitExplainer:
         return _parse_completion(raw_content)
 
 
+_PROMPT_OFFER_FIELDS: tuple[str, ...] = (
+    "title",
+    "company",
+    "location",
+    "modality",
+    "description",
+    "salary_annual_eur",
+    "seniority",
+    "contract_type",
+    "sector",
+)
+
+
 def _offer_for_prompt(offer: JobOffer) -> dict[str, Any]:
-    return offer.model_dump(mode="json")
+    """Solo campos útiles para explicar encaje; sin URL ni identificadores."""
+    dumped = offer.model_dump(mode="json")
+    return {field: dumped[field] for field in _PROMPT_OFFER_FIELDS}
 
 
 def _parse_completion(raw_content: str) -> FitExplanation:
