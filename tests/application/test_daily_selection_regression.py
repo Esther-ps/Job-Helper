@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -10,15 +11,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from tests.application.test_daily_offer_selection import FakeOfferScoreStore
 from tests.uniform_dimension_scores import uniform_dimension_scores
 
 from job_helper.application.daily_offer_selection import (
     format_daily_selection,
     run_daily_offer_selection,
 )
+from job_helper.application.daily_selection_recovery import (
+    build_recovery_snapshot,
+    mirror_recovery_json_from_store,
+)
 from job_helper.application.fit_explainer import FitExplanation
 from job_helper.application.fit_explanation_sanitizer import sanitize_fit_explanation
-from job_helper.application.offer_scoring import score_offers
+from job_helper.application.offer_scoring import OfferScoreStoreError, score_offers
+from job_helper.application.recovery_snapshot import RECOVERY_KEEP
 from job_helper.application.run_brake import build_run_brake
 from job_helper.application.run_lock import RunLockError
 from job_helper.composition import OfferSourceMode, build_app
@@ -26,6 +33,7 @@ from job_helper.domain.criteria import Exclusions, SearchCriteria
 from job_helper.domain.criteria_fingerprint import exclusion_criteria_fingerprint
 from job_helper.domain.job_offer import JobOffer, WorkModality
 from job_helper.domain.offer_fit import (
+    ExplanationFieldStatuses,
     ExplanationStatus,
     OfferScoreStatus,
     build_offer_fit,
@@ -368,7 +376,7 @@ def test_recovery_persisted_in_sqlite_when_file_mirror_fails(
     )
     tmp_path.joinpath("profile.md").write_text(profile_text, encoding="utf-8")
     with patch(
-        "job_helper.application.daily_offer_selection.write_recovery_snapshot_file",
+        "job_helper.application.daily_offer_selection.mirror_recovery_json_from_store",
         side_effect=OSError("mirror failed"),
     ):
         result = app.run_daily_selection()
@@ -448,6 +456,121 @@ def test_legacy_empty_explanation_not_reported_as_evaluated(tmp_path: Path) -> N
     record = store.get("legacy")
     assert record is not None
     assert record.explanation_status is ExplanationStatus.NOT_EVALUATED
+    assert record.explanation_fields == ExplanationFieldStatuses.uniform(
+        ExplanationStatus.NOT_EVALUATED
+    )
+
+
+def test_subsequent_run_with_empty_selection_keeps_pending_recovery(
+    tmp_path: Path,
+) -> None:
+    store = SqliteOfferScoreStore(tmp_path / "scores.sqlite")
+    fit = build_offer_fit(
+        offer=_basic_card("pending"),
+        score=80,
+        dimension_scores=uniform_dimension_scores(),
+        explanation="",
+        strengths=(),
+        unmet_requirements=(),
+        fit_threshold=70,
+    )
+    snapshot = build_recovery_snapshot(offers=(fit,), fit_threshold=70)
+    assert snapshot is not None
+    store.put_all((), recovery=snapshot)
+
+    follow_up = build_offer_fit(
+        offer=_basic_card("other"),
+        score=50,
+        dimension_scores=uniform_dimension_scores(),
+        explanation="",
+        strengths=(),
+        unmet_requirements=(),
+        fit_threshold=70,
+    )
+    store.put_all((follow_up,), recovery=RECOVERY_KEEP)
+
+    loaded = store.load_recovery_snapshot()
+    assert loaded is not None
+    assert len(loaded.offers) == 1
+    assert loaded.offers[0].linkedin_id == "pending"
+
+
+def test_json_mirror_matches_sqlite_after_persist(tmp_path: Path) -> None:
+    store = SqliteOfferScoreStore(tmp_path / "scores.sqlite")
+    fit = build_offer_fit(
+        offer=_basic_card("mirror"),
+        score=80,
+        dimension_scores=uniform_dimension_scores(),
+        explanation="",
+        strengths=(),
+        unmet_requirements=(),
+        fit_threshold=70,
+    )
+    snapshot = build_recovery_snapshot(offers=(fit,), fit_threshold=70)
+    assert snapshot is not None
+    store.put_all((fit,), recovery=snapshot)
+    json_path = tmp_path / "daily-selection-recovery.json"
+    mirror_recovery_json_from_store(store, json_path)
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert payload["offers"][0]["linkedin_id"] == "mirror"
+    assert store.load_recovery_snapshot() is not None
+
+
+def test_mem0_remember_runs_only_after_sqlite_persist(
+    regression_criteria,
+    profile_text: str,
+) -> None:
+    store = FakeOfferScoreStore(fail_put_on="boom")
+    memory = _TrackingOfferMemory()
+
+    class Source:
+        def list_cards(self, search: SearchCriteria) -> tuple[JobOffer, ...]:
+            del search
+            return (_basic_card("boom"),)
+
+        def open_card(self, card: JobOffer, *, criteria) -> JobOffer:
+            del criteria
+            return card
+
+    brake = build_run_brake(_NoBlocker(), _MemoryLog())
+    with pytest.raises(OfferScoreStoreError):
+        run_daily_offer_selection(
+            criteria=regression_criteria,
+            profile_text=profile_text,
+            source=Source(),
+            score_store=store,
+            offer_memory=memory,
+            brake=brake,
+            fit_explainer=None,
+            startup_sleep=lambda _seconds: None,
+            between_steps=lambda: 0.0,
+            step_sleep=lambda _seconds: None,
+        )
+    assert memory.remember_calls == []
+
+
+def test_lock_acquire_failure_closes_handle(tmp_path: Path, monkeypatch) -> None:
+    lock_path = tmp_path / "run.lock"
+    closes: list[int] = []
+    original_close = os.close
+
+    def tracking_close(fd: int) -> None:
+        closes.append(fd)
+        original_close(fd)
+
+    monkeypatch.setattr(os, "close", tracking_close)
+
+    def failing_write(fd, data: bytes) -> int:
+        del fd, data
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(os, "write", failing_write)
+
+    lock = FileRunLock(lock_path)
+    with pytest.raises(RunLockError):
+        lock.acquire()
+    assert lock._handle is None
+    assert closes
 
 
 def test_score_offers_survives_groq_explainer_failure(
@@ -474,6 +597,17 @@ def test_score_offers_survives_groq_explainer_failure(
     assert (
         scored.above_threshold[0].explanation_status is ExplanationStatus.NOT_EVALUATED
     )
+
+
+class _TrackingOfferMemory:
+    def __init__(self) -> None:
+        self.remember_calls: list[str] = []
+
+    def remember(self, fit) -> None:
+        self.remember_calls.append(fit.offer.linkedin_id)
+
+    def known_ids(self) -> frozenset[str]:
+        return frozenset(self.remember_calls)
 
 
 class _NoBlocker:

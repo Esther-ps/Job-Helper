@@ -9,7 +9,7 @@ from pathlib import Path
 
 from job_helper.application.daily_selection_recovery import (
     build_recovery_snapshot,
-    write_recovery_snapshot_file,
+    mirror_recovery_json_from_store,
 )
 from job_helper.application.fit_explainer import FitExplainer
 from job_helper.application.offer_collection import (
@@ -18,8 +18,13 @@ from job_helper.application.offer_collection import (
 )
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
-from job_helper.application.offer_scoring import OfferScoreStoreError, score_offers
+from job_helper.application.offer_scoring import (
+    OfferScoreStoreError,
+    remember_scored_offers,
+    score_offers,
+)
 from job_helper.application.offer_source import OfferSource
+from job_helper.application.recovery_snapshot import RECOVERY_KEEP
 from job_helper.application.run_brake import (
     RiskDetectedError,
     RunBlockedError,
@@ -173,8 +178,9 @@ def run_daily_offer_selection(
             offers=selection_result.offers,
             fit_threshold=criteria.limits.fit_threshold,
         )
+        recovery_write = recovery if recovery is not None else RECOVERY_KEEP
         try:
-            score_store.put_all(scored.batch, recovery=recovery)
+            score_store.put_all(scored.batch, recovery=recovery_write)
         except DomainError:
             raise
         except Exception as cause:
@@ -182,13 +188,14 @@ def run_daily_offer_selection(
                 message="No se pudo guardar la puntuación de la oferta.",
                 cause=cause,
             ) from cause
+        remember_scored_offers(offer_memory, scored.batch)
         run_result = resolve_run_result(
             selection=selection,
             quota_partial=quota_partial,
         )
-        if recovery_path is not None and recovery is not None:
+        if recovery_path is not None:
             try:
-                write_recovery_snapshot_file(recovery_path, recovery)
+                mirror_recovery_json_from_store(score_store, recovery_path)
             except OSError:
                 pass
         if finalize_run:

@@ -35,6 +35,17 @@ def build_recovery_snapshot(
     )
 
 
+def mirror_recovery_json_from_store(
+    score_store: OfferScoreStore,
+    path: Path,
+) -> None:
+    """Refleja en disco el snapshot actual de SQLite (fuente principal)."""
+    snapshot = score_store.load_recovery_snapshot()
+    if snapshot is None:
+        return
+    write_recovery_snapshot_file(path, snapshot)
+
+
 def write_recovery_snapshot_file(
     path: Path,
     snapshot: RecoverySelectionSnapshot,

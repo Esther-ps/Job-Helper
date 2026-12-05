@@ -9,7 +9,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from job_helper.application.offer_score_store import OfferScoreRecord
-from job_helper.application.recovery_snapshot import RecoverySelectionSnapshot
+from job_helper.application.recovery_snapshot import (
+    RECOVERY_KEEP,
+    RecoveryKeep,
+    RecoverySelectionSnapshot,
+)
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
     ExplanationStatus,
@@ -99,9 +103,9 @@ class SqliteOfferScoreStore:
         self,
         fits: tuple[OfferFit, ...],
         *,
-        recovery: RecoverySelectionSnapshot | None = None,
+        recovery: RecoverySelectionSnapshot | RecoveryKeep = RECOVERY_KEEP,
     ) -> None:
-        if not fits and recovery is None:
+        if not fits and isinstance(recovery, RecoveryKeep):
             return
         with self._connection() as conn:
             try:
@@ -279,10 +283,11 @@ class SqliteOfferScoreStore:
     def _write_recovery(
         self,
         conn: sqlite3.Connection,
-        recovery: RecoverySelectionSnapshot | None,
+        recovery: RecoverySelectionSnapshot | RecoveryKeep,
     ) -> None:
-        if recovery is None or not recovery.offers:
-            conn.execute("DELETE FROM daily_selection_recovery WHERE id = 1")
+        if isinstance(recovery, RecoveryKeep):
+            return
+        if not recovery.offers:
             return
         updated_at = _iso_utc(datetime.now(timezone.utc))
         payload = json.dumps(recovery.model_dump(mode="json"), ensure_ascii=False)
@@ -336,11 +341,37 @@ def _row_to_record(linkedin_id: str, row: tuple[object, ...]) -> OfferScoreRecor
         unmet_requirements=tuple(json.loads(str(unmet_raw))),
         criteria_fingerprint=str(criteria_fingerprint or ""),
         explanation_status=explanation_status,
-        explanation_fields=_decode_explanation_fields(
-            str(explanation_fields_raw),
-            fallback_status=explanation_status,
+        explanation_fields=_align_explanation_fields(
+            explanation_status=explanation_status,
+            fields=_decode_explanation_fields(
+                str(explanation_fields_raw),
+                fallback_status=explanation_status,
+            ),
+            explanation=str(explanation),
+            strengths_raw=str(strengths_raw),
+            unmet_raw=str(unmet_raw),
         ),
     )
+
+
+def _align_explanation_fields(
+    *,
+    explanation_status: ExplanationStatus,
+    fields: ExplanationFieldStatuses,
+    explanation: str,
+    strengths_raw: str,
+    unmet_raw: str,
+) -> ExplanationFieldStatuses:
+    if explanation_status is not ExplanationStatus.NOT_EVALUATED:
+        return fields
+    uniform = ExplanationFieldStatuses.uniform(ExplanationStatus.EVALUATED)
+    if fields != uniform:
+        return fields
+    strengths = json.loads(strengths_raw)
+    unmet = json.loads(unmet_raw)
+    if explanation.strip() or strengths or unmet:
+        return fields
+    return ExplanationFieldStatuses.uniform(ExplanationStatus.NOT_EVALUATED)
 
 
 def _ensure_dimension_scores_column(conn: sqlite3.Connection) -> None:
@@ -392,10 +423,14 @@ def _ensure_explanation_fields_column(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_legacy_explanation_status(conn: sqlite3.Connection) -> None:
+    not_evaluated_fields = _encode_explanation_fields(
+        ExplanationFieldStatuses.uniform(ExplanationStatus.NOT_EVALUATED)
+    )
     conn.execute(
         """
         UPDATE offer_scores
-        SET explanation_status = ?
+        SET explanation_status = ?,
+            explanation_fields = ?
         WHERE explanation_status = ?
           AND status IN (?, ?)
           AND explanation = ''
@@ -404,6 +439,7 @@ def _migrate_legacy_explanation_status(conn: sqlite3.Connection) -> None:
         """,
         (
             ExplanationStatus.NOT_EVALUATED.value,
+            not_evaluated_fields,
             ExplanationStatus.EVALUATED.value,
             OfferScoreStatus.SEEN.value,
             OfferScoreStatus.DISCARDED.value,

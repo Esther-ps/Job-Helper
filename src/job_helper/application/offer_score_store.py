@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from job_helper.application.recovery_snapshot import RecoverySelectionSnapshot
+from job_helper.application.recovery_snapshot import (
+    RECOVERY_KEEP,
+    RecoveryKeep,
+    RecoverySelectionSnapshot,
+)
 from job_helper.domain.model import DomainModel
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
@@ -40,7 +44,7 @@ class OfferScoreStore(Protocol):
         self,
         fits: tuple[OfferFit, ...],
         *,
-        recovery: RecoverySelectionSnapshot | None = None,
+        recovery: RecoverySelectionSnapshot | RecoveryKeep = RECOVERY_KEEP,
     ) -> None: ...
 
     def load_recovery_snapshot(self) -> RecoverySelectionSnapshot | None: ...

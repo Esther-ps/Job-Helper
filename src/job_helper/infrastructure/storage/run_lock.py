@@ -27,25 +27,38 @@ class FileRunLock:
         last_error: OSError | None = None
         for attempt in range(2):
             handle = os.open(str(self._path), os.O_CREAT | os.O_RDWR)
+            locked = False
             try:
                 _lock_file(handle)
+                locked = True
+                payload = json.dumps(
+                    {"version": _LOCK_PAYLOAD_VERSION, "pid": os.getpid()},
+                    ensure_ascii=False,
+                ).encode("utf-8")
+                os.ftruncate(handle, 0)
+                os.lseek(handle, 0, os.SEEK_SET)
+                os.write(handle, payload)
             except OSError as exc:
+                if locked:
+                    try:
+                        _unlock_file(handle)
+                    except OSError:
+                        pass
                 os.close(handle)
                 last_error = exc
-                if attempt == 0 and _lock_is_stale(self._path):
+                if not locked and attempt == 0 and _lock_is_stale(self._path):
                     continue
+                if not locked:
+                    raise RunLockError(
+                        "Hay otra ejecución diaria en curso sobre el mismo "
+                        "almacén local."
+                    ) from exc
                 raise RunLockError(
-                    "Hay otra ejecución diaria en curso sobre el mismo almacén local."
+                    "No se pudo activar el bloqueo de ejecución."
                 ) from exc
-            payload = json.dumps(
-                {"version": _LOCK_PAYLOAD_VERSION, "pid": os.getpid()},
-                ensure_ascii=False,
-            ).encode("utf-8")
-            os.ftruncate(handle, 0)
-            os.lseek(handle, 0, os.SEEK_SET)
-            os.write(handle, payload)
-            self._handle = handle
-            return
+            else:
+                self._handle = handle
+                return
         if last_error is not None:
             raise RunLockError(
                 "Hay otra ejecución diaria en curso sobre el mismo almacén local."

@@ -23,7 +23,7 @@ El resultado de cada pasada es una lista corta, ordenada por encaje, con detalle
 | Puntuación local | Entero 0–100 y seis dimensiones (`score_offer`); misma oferta y mismos datos → misma cifra. |
 | Explicaciones (opcional) | Groq solo redacta; no altera la puntuación. Estados en informe y SQLite: `(sin evaluar)`, `(descartada por validación)`, `(ninguno)` o texto válido. |
 | Exclusiones y cupos | Las ofertas excluidas se registran en SQLite (sin abrir ficha) y se omiten en ejecuciones posteriores mientras no cambien las exclusiones en `criteria.yaml`. |
-| Concurrencia y recuperación | Un `run.lock` (bloqueo exclusivo de fichero) evita dos procesos sobre el mismo `data/`. La recuperación de la selección vive en SQLite (misma transacción que el lote puntuado); `daily-selection-recovery.json` es solo un espejo opcional. `DailySelectionIncompleteError` conserva la selección calculada si falla el cierre. |
+| Concurrencia y recuperación | Un `run.lock` (bloqueo exclusivo de fichero) evita dos procesos sobre el mismo `data/`. La recuperación vive en SQLite; solo se sustituye cuando hay una selección nueva guardada con éxito. El JSON se regenera desde SQLite. `DailySelectionIncompleteError` conserva la selección calculada si falla el cierre. |
 | Fuentes de ofertas | **LinkedIn** (Chrome + Playwright) o **ficheros JSON** de prueba (sin red). |
 | Seguridad de ejecución | Pausas humanas, detección de riesgo, fichero `data/run-block` y registro en `data/runs.jsonl`. |
 | Persistencia | SQLite obligatorio para estado; Mem0 + Qdrant opcionales como memoria auxiliar. |

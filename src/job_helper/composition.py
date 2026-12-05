@@ -74,8 +74,10 @@ class JobHelperApp:
         run_lock = FileRunLock(self.data_dir / "run.lock")
         criteria: Criteria | None = None
         score_store: OfferScoreStore | None = None
+        lock_held = False
         try:
             run_lock.acquire()
+            lock_held = True
             criteria = self.load_criteria()
             profile_text = self.load_profile_text()
             score_store = self._score_store()
@@ -176,7 +178,8 @@ class JobHelperApp:
             )
             raise
         finally:
-            run_lock.release()
+            if lock_held:
+                run_lock.release()
 
     def load_recovered_selection(self) -> DailySelectionResult | None:
         score_store = self._score_store()

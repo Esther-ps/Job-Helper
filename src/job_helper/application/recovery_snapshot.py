@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from job_helper.domain.model import DomainModel
 from job_helper.domain.offer_fit import ExplanationStatus
+
+
+@dataclass(frozen=True, slots=True)
+class RecoveryKeep:
+    """No modifica la fila de recuperación en SQLite."""
+
+
+RECOVERY_KEEP = RecoveryKeep()
 
 
 class RecoveryOfferSnapshot(DomainModel):

@@ -61,6 +61,20 @@ class ScoreOffersResult:
     batch: tuple[OfferFit, ...]
 
 
+def remember_scored_offers(
+    offer_memory: OfferMemory,
+    batch: tuple[OfferFit, ...],
+) -> None:
+    """Registra en Mem0 solo tras confirmar persistencia en SQLite."""
+    for fit in batch:
+        try:
+            offer_memory.remember(fit)
+        except DomainError:
+            raise
+        except Exception:
+            pass
+
+
 def score_offers(
     *,
     offers: tuple[JobOffer, ...],
@@ -134,14 +148,7 @@ def score_offers(
                 message="No se pudo guardar la puntuación de la oferta.",
                 cause=cause,
             ) from cause
-
-    for fit in pending:
-        try:
-            offer_memory.remember(fit)
-        except DomainError:
-            raise
-        except Exception:
-            pass
+        remember_scored_offers(offer_memory, batch)
 
     above = _finalize_scored(pending, fit_threshold)
     return ScoreOffersResult(above_threshold=above, batch=batch)
