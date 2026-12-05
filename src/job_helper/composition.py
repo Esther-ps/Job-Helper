@@ -11,12 +11,14 @@ from job_helper.application.daily_offer_selection import (
     format_daily_selection_report,
     run_daily_offer_selection,
 )
+from job_helper.application.fit_explainer import FitExplainer
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
-from job_helper.application.run_brake import build_run_brake, ensure_run_not_blocked
+from job_helper.application.run_brake import RunBrake, build_run_brake, ensure_run_not_blocked
 from job_helper.domain.criteria import Criteria
 from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
 from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
+from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
 from job_helper.infrastructure.browser.chrome_session import ChromeSession
 from job_helper.infrastructure.browser.linkedin_offer_source import (
     build_linkedin_offer_source,
@@ -51,51 +53,76 @@ class JobHelperApp:
         return load_profile(self.profile_path)
 
     def run_daily_selection(self) -> DailySelectionResult:
-        criteria = self.load_criteria()
-        profile_text = self.load_profile_text()
         blocker = FileRunBlocker(self.data_dir / "run-block")
         log_writer = JsonRunLog(self.data_dir / "runs.jsonl")
         brake = build_run_brake(blocker, log_writer)
-        score_store = self._score_store()
-        offer_memory = self._offer_memory()
-        fit_explainer = open_fit_explainer()
-
-        if self.offer_source_mode is OfferSourceMode.FILE:
-            root = self.fixtures_root or Path("tests/fixtures/linkedin")
-            source = build_file_offer_source(root)
-            return run_daily_offer_selection(
-                criteria=criteria,
-                profile_text=profile_text,
-                source=source,
-                score_store=score_store,
-                offer_memory=offer_memory,
-                brake=brake,
-                fit_explainer=fit_explainer,
-            )
-
-        ensure_run_not_blocked(blocker)
-        session = ChromeSession(
-            profile_dir=Path(".job-helper/chrome-profile"),
-            port_file=self.data_dir / "chrome-port",
-        )
+        criteria: Criteria | None = None
         try:
-            session.start()
-            session.connect()
-            source = build_linkedin_offer_source(
-                new_page=session.new_page,
-                brake=brake,
+            criteria = self.load_criteria()
+            profile_text = self.load_profile_text()
+            score_store = self._score_store()
+
+            if self.offer_source_mode is OfferSourceMode.FILE:
+                return self._run_file_mode(
+                    criteria=criteria,
+                    profile_text=profile_text,
+                    score_store=score_store,
+                    brake=brake,
+                )
+
+            ensure_run_not_blocked(blocker)
+            offer_memory = self._offer_memory()
+            fit_explainer = open_fit_explainer()
+            session = ChromeSession(
+                profile_dir=Path(".job-helper/chrome-profile"),
+                port_file=self.data_dir / "chrome-port",
             )
-            return run_daily_offer_selection(
-                criteria=criteria,
-                profile_text=profile_text,
-                source=source,
-                score_store=score_store,
-                offer_memory=offer_memory,
-                brake=brake,
-                fit_explainer=fit_explainer,
+            try:
+                session.start()
+                session.connect()
+                source = build_linkedin_offer_source(
+                    new_page=session.new_page,
+                    brake=brake,
+                )
+                return run_daily_offer_selection(
+                    criteria=criteria,
+                    profile_text=profile_text,
+                    source=source,
+                    score_store=score_store,
+                    offer_memory=offer_memory,
+                    brake=brake,
+                    fit_explainer=fit_explainer,
+                )
+            finally:
+                session.close()
+        except Exception:
+            brake.record_preparation_failure(
+                limits=criteria.limits if criteria is not None else None,
             )
-        finally:
-            session.close()
+            raise
+
+    def _run_file_mode(
+        self,
+        *,
+        criteria: Criteria,
+        profile_text: str,
+        score_store: OfferScoreStore,
+        brake: RunBrake,
+    ) -> DailySelectionResult:
+        """Modo fichero: sin red; Groq y Mem0 desactivados explícitamente."""
+        root = self.fixtures_root or Path("tests/fixtures/linkedin")
+        source = build_file_offer_source(root)
+        offer_memory: OfferMemory = NullOfferMemory()
+        fit_explainer: FitExplainer | None = None
+        return run_daily_offer_selection(
+            criteria=criteria,
+            profile_text=profile_text,
+            source=source,
+            score_store=score_store,
+            offer_memory=offer_memory,
+            brake=brake,
+            fit_explainer=fit_explainer,
+        )
 
     def format_selection(self, result: DailySelectionResult) -> str:
         return format_daily_selection_report(result)

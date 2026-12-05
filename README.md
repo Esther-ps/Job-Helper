@@ -132,7 +132,7 @@ Groq y Qdrant no son necesarios para la puntuación ni para la selección base.
 
 ### 4. Probar con datos ficticios (sin red ni datos personales)
 
-Usa plantillas y fixtures del repositorio; crea un `data/` aislado:
+El modo `FILE` **no llama a Groq ni a Mem0** (memoria nula y sin explainer). No hace falta `.env` ni Docker. Usa plantillas y fixtures del repositorio; crea un `data/` aislado:
 
 ```powershell
 uv run python -c @"
@@ -158,10 +158,10 @@ Comprueba: como mucho **cinco** ofertas; todas ≥ `fit_threshold`; orden descen
 1. Copia `profile.example.md` → `profile.md` y edítalo con tu información.
 2. Ajusta `criteria.yaml` a tus búsquedas.
 3. **Primer acceso a LinkedIn:** inicia sesión a mano con el perfil dedicado de Chrome (ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), sesión de navegador).
-4. Ejecuta el flujo con el modo por defecto (`linkedin`):
+4. Ejecuta el flujo con el modo por defecto (`linkedin`). Si usas Groq o Mem0, carga `.env` con `--env-file`:
 
 ```powershell
-uv run python -c @"
+uv run --env-file .env python -c @"
 from job_helper.composition import build_app
 app = build_app()
 result = app.run_daily_selection()

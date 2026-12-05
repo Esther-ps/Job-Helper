@@ -10,7 +10,6 @@ import pytest
 
 from job_helper.application.run_brake import RunBlockedError
 from job_helper.composition import OfferSourceMode, build_app
-from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
 from job_helper.infrastructure.browser.chrome_session import ChromeSession
 
 
@@ -36,7 +35,7 @@ def _fixture_criteria(tmp_path: Path) -> Path:
     return criteria
 
 
-def test_build_app_file_mode_runs_daily_selection(tmp_path: Path) -> None:
+def test_build_app_file_mode_runs_without_external_ai(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
     fixtures = Path(__file__).resolve().parents[0] / "fixtures" / "linkedin"
 
@@ -48,13 +47,12 @@ def test_build_app_file_mode_runs_daily_selection(tmp_path: Path) -> None:
         fixtures_root=fixtures,
     )
     with (
-        patch(
-            "job_helper.composition.open_offer_memory",
-            return_value=NullOfferMemory(),
-        ),
-        patch("job_helper.composition.open_fit_explainer", return_value=None),
+        patch("job_helper.composition.open_offer_memory") as open_memory,
+        patch("job_helper.composition.open_fit_explainer") as open_groq,
     ):
         result = app.run_daily_selection()
+        open_memory.assert_not_called()
+        open_groq.assert_not_called()
     report = app.format_selection(result)
 
     assert isinstance(result.offers, tuple)
@@ -81,12 +79,30 @@ def test_linkedin_mode_checks_block_before_chrome(tmp_path: Path) -> None:
         offer_source_mode=OfferSourceMode.LINKEDIN,
     )
     with (
-        patch(
-            "job_helper.composition.open_offer_memory",
-            return_value=NullOfferMemory(),
-        ),
+        patch("job_helper.composition.open_offer_memory") as open_memory,
+        patch("job_helper.composition.open_fit_explainer") as open_groq,
         patch.object(ChromeSession, "start") as chrome_start,
     ):
         with pytest.raises(RunBlockedError):
             app.run_daily_selection()
         chrome_start.assert_not_called()
+        open_memory.assert_not_called()
+        open_groq.assert_not_called()
+
+
+def test_preparation_failure_writes_failed_run_log(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    missing_criteria = tmp_path / "no-criteria.yaml"
+    app = build_app(
+        criteria_path=missing_criteria,
+        profile_path=_fixture_profile(tmp_path),
+        data_dir=data_dir,
+        offer_source_mode=OfferSourceMode.FILE,
+    )
+    with pytest.raises(Exception):
+        app.run_daily_selection()
+    log_path = data_dir / "runs.jsonl"
+    assert log_path.is_file()
+    line = log_path.read_text(encoding="utf-8").strip()
+    payload = json.loads(line)
+    assert payload["result"] == "failed"

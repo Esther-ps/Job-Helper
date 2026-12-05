@@ -114,6 +114,38 @@ class RunBrake:
         self._ended = True
         self._write_run_log(finished_at=finished_at, signal=None, result=result)
 
+    def record_preparation_failure(
+        self,
+        *,
+        limits: ExecutionLimits | None = None,
+    ) -> None:
+        """Registra ``failed`` si la preparación falla antes de ``start``."""
+        if self._started or self._ended:
+            return
+        started_at = self._clock()
+        finished_at = self._clock()
+        max_searches = limits.max_searches if limits is not None else 0
+        max_offers = limits.max_offers_opened if limits is not None else 0
+        max_profiles = limits.max_profiles_visited if limits is not None else 0
+        try:
+            self._log_writer.write(
+                RunLogEntry(
+                    started_at=started_at,
+                    finished_at=finished_at,
+                    pages=(),
+                    max_searches=max_searches,
+                    max_offers_opened=max_offers,
+                    max_profiles_visited=max_profiles,
+                    signal=None,
+                    result="failed",
+                )
+            )
+        except OSError as cause:
+            raise RunPersistenceError(
+                "No se pudo escribir el registro de la ejecución."
+            ) from cause
+        self._ended = True
+
     def require_active(self) -> None:
         """Comprueba que hay una ejecución activa antes de navegar."""
         self._require_active_run()

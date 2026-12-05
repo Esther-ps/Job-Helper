@@ -12,7 +12,7 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 | Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `profile`, `run_block`, `run_log`, `file_offer_source`, `offer_score_sqlite`. `ai/`: `GroqFitExplainer`, `Mem0OfferMemory` (FastEmbed); LangChain y LangGraph previstos |
 | Shared | `src/job_helper/shared/**` | Catálogo de errores transversal |
 | Platform | — | Playwright como dependencia; no es código fuente |
-| Raíz de composición | `src/job_helper/composition.py` | `build_app`, `JobHelperApp.run_daily_selection`; LinkedIn (`ChromeSession` + `linkedin_offer_source`) o ficheros (`file_offer_source`); Groq y Mem0 opcionales vía `open_fit_explainer` y `open_offer_memory` |
+| Raíz de composición | `src/job_helper/composition.py` | `build_app`, `JobHelperApp.run_daily_selection`; LinkedIn (`ChromeSession` + `linkedin_offer_source`) o ficheros (`file_offer_source`, sin Groq ni Mem0); en LinkedIn, Groq y Mem0 opcionales vía `open_fit_explainer` y `open_offer_memory`. Fallos de preparación: `RunBrake.record_preparation_failure` → `failed` en `runs.jsonl` |
 | Pruebas | `tests/**` | `tests/domain/`, `tests/application/`, `tests/infrastructure/`; dobles de `FitExplainer` y `OfferMemory` sin red |
 | Plantillas locales | `profile.example.md`, `criteria.example.yaml` | Raíz, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
 
@@ -61,7 +61,7 @@ Valores de `result` en `data/runs.jsonl`:
 | `failed` | Error (p. ej. SQLite o lectura del estado); no se considera éxito. |
 | `stopped_by_risk` | Freno por señal de riesgo en navegación (registro vía `observe`). |
 
-Errores de escritura del registro (`RunPersistenceError`) no se ocultan. Fallo al persistir en SQLite durante `score_offers` lanza `OfferScoreStoreError` y la ejecución queda como `failed`.
+Errores de escritura del registro (`RunPersistenceError`) no se ocultan. Fallo al persistir en SQLite durante `score_offers` lanza `OfferScoreStoreError` y la ejecución queda como `failed`. Si falla la carga de perfil/criterios, Chrome o el bloqueo previo a `start`, `composition` registra `failed` con `record_preparation_failure`.
 
 ## Sesión de Chrome y LinkedIn
 
