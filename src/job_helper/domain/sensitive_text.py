@@ -13,14 +13,41 @@ _SECRET_PATTERN = re.compile(
     flags=re.IGNORECASE,
 )
 _EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w.-]+\.\w{2,}", flags=re.IGNORECASE)
-_PHONE_PATTERN = re.compile(r"\+?\d[\d\s().\-]{8,}\d")
+_PHONE_PATTERN = re.compile(r"\+?\d[\d\s().\-–]{8,}\d")
 _SPANISH_MOBILE_PATTERN = re.compile(r"(?<!\d)([6-9]\d{8})(?!\d)")
+_QUANTITY_RANGE_PATTERN = re.compile(
+    r"\d{1,3}(?:\.\d{3})+\s*[-–]\s*\d",
+)
 _SOCIAL_PATTERN = re.compile(
     r"\b(linkedin\.com/in/|wa\.me/|t\.me/)\S+",
     flags=re.IGNORECASE,
 )
 _REDACTED = "[redactado]"
 _MIN_DESCRIPTION_SNIPPET = 48
+
+
+def _looks_like_phone(candidate: str) -> bool:
+    candidate = candidate.strip()
+    if not candidate:
+        return False
+    if _QUANTITY_RANGE_PATTERN.search(candidate):
+        return False
+    digit_count = sum(char.isdigit() for char in candidate)
+    return 9 <= digit_count <= 15
+
+
+def _contains_phone_like_text(value: str) -> bool:
+    for match in _PHONE_PATTERN.finditer(value):
+        if _looks_like_phone(match.group(0)):
+            return True
+    return False
+
+
+def _redact_phone_like_text(value: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        return _REDACTED if _looks_like_phone(match.group(0)) else match.group(0)
+
+    return _PHONE_PATTERN.sub(replace, value)
 
 
 def strip_control_characters(value: str) -> str:
@@ -39,7 +66,7 @@ def contains_forbidden_sensitive_text(value: str) -> bool:
         return True
     if _SPANISH_MOBILE_PATTERN.search(re.sub(r"\s+", "", normalized)):
         return True
-    if _PHONE_PATTERN.search(normalized):
+    if _contains_phone_like_text(normalized):
         return True
     return bool(_SOCIAL_PATTERN.search(normalized))
 
@@ -53,7 +80,7 @@ def redact_contact_text(value: str) -> str:
     redacted = _EMAIL_PATTERN.sub(_REDACTED, redacted)
     redacted = _SOCIAL_PATTERN.sub(_REDACTED, redacted)
     redacted = _SPANISH_MOBILE_PATTERN.sub(_REDACTED, redacted)
-    redacted = _PHONE_PATTERN.sub(_REDACTED, redacted)
+    redacted = _redact_phone_like_text(redacted)
     return re.sub(r"\s{2,}", " ", redacted).strip()
 
 
