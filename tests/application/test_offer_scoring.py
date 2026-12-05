@@ -170,6 +170,17 @@ class FakeOfferScoreStore:
             unmet_requirements=fit.unmet_requirements,
         )
 
+    def put_all(self, fits: tuple) -> None:
+        snapshot = dict(self._records)
+        calls_before = list(self.put_calls)
+        try:
+            for fit in fits:
+                self.put(fit)
+        except Exception:
+            self._records = snapshot
+            self.put_calls = calls_before
+            raise
+
     def seen_ids(self) -> frozenset[str]:
         if self._fail_seen_ids:
             raise RuntimeError("fallo al leer ids")
@@ -399,7 +410,35 @@ def test_put_failure_raises_offer_score_store_error() -> None:
             offer_memory=memory,
         )
 
-    assert store.put_calls == ["first"]
+    assert store.put_calls == []
+    assert store.seen_ids() == frozenset()
+
+
+def test_put_failure_retry_scores_all_offers() -> None:
+    offers = (
+        _card("first", description="Stack Python."),
+        _card("second", description="Stack Python."),
+    )
+    store = FakeOfferScoreStore(fail_put_on="second")
+    memory = FakeOfferMemory()
+
+    with pytest.raises(OfferScoreStoreError):
+        _run(
+            offers=offers,
+            fit_explainer=None,
+            score_store=store,
+            offer_memory=memory,
+        )
+
+    store._fail_put_on = None
+    result = _run(
+        offers=offers,
+        fit_explainer=None,
+        score_store=store,
+        offer_memory=memory,
+    )
+    assert len(result) == 2
+    assert store.seen_ids() == frozenset({"first", "second"})
 
 
 def test_seen_ids_failure_raises_offer_score_store_error() -> None:

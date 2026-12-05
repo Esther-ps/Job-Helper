@@ -408,6 +408,40 @@ def test_exhausted_offer_quota_prevents_opening() -> None:
     assert source.open_calls == []
 
 
+def test_search_quota_exhausted_after_empty_search_counts_as_progress() -> None:
+    criteria = _criteria(
+        SearchCriteria(
+            roles=("backend",),
+            locations=("Madrid",),
+            modalities=(WorkModality.REMOTE,),
+            posted_within="f_TPR=r86400",
+        ),
+        SearchCriteria(
+            roles=("data",),
+            locations=("Barcelona",),
+            modalities=(WorkModality.REMOTE,),
+            posted_within="f_TPR=r86400",
+        ),
+    )
+    limits = criteria.limits.model_copy(update={"max_searches": 1})
+    source = FakeOfferSource([(), (_card("unused"),)])
+    with pytest.raises(OfferCollectionQuotaExceeded) as exc_info:
+        collect_offers(
+            criteria=criteria,
+            budget=VolumeBudget(limits=limits),
+            seen_ids=frozenset(),
+            source=source,
+            brake=object(),  # type: ignore[arg-type]
+            between_steps=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+    err = exc_info.value
+    assert err.partial_offers == ()
+    assert err.partial_budget.searches_used == 1
+    assert err.code == "volume_budget.searches.exceeded"
+    assert len(source.list_calls) == 1
+
+
 def test_search_quota_exhausted_after_progress_preserves_offers_and_budget() -> None:
     criteria = _criteria(
         SearchCriteria(

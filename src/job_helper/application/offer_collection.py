@@ -52,13 +52,21 @@ def _raise_quota_with_progress(
     ) from exc
 
 
-def _has_run_progress(
+def _has_offer_progress(
     *,
     collected: list[JobOffer],
     budget: VolumeBudget,
     initial_budget: VolumeBudget,
 ) -> bool:
     return bool(collected) or budget.offers_opened > initial_budget.offers_opened
+
+
+def _has_search_progress(
+    *,
+    budget: VolumeBudget,
+    initial_budget: VolumeBudget,
+) -> bool:
+    return budget.searches_used > initial_budget.searches_used
 
 
 def collect_offers(
@@ -82,8 +90,11 @@ def collect_offers(
         try:
             budget.ensure_search_available()
         except DomainError as exc:
-            if _has_run_progress(
+            if _has_offer_progress(
                 collected=collected,
+                budget=budget,
+                initial_budget=initial_budget,
+            ) or _has_search_progress(
                 budget=budget,
                 initial_budget=initial_budget,
             ):
@@ -104,7 +115,7 @@ def collect_offers(
             try:
                 budget.ensure_offer_available()
             except DomainError as exc:
-                if _has_run_progress(
+                if _has_offer_progress(
                     collected=collected,
                     budget=budget,
                     initial_budget=initial_budget,

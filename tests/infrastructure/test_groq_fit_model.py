@@ -381,6 +381,30 @@ def test_open_fit_explainer_builds_when_env_complete(
     assert explainer is not None
 
 
+def test_open_fit_explainer_returns_none_when_client_init_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from job_helper.infrastructure.ai.groq_fit_model import (
+        GroqFitExplainer,
+        open_fit_explainer,
+    )
+
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    monkeypatch.setenv("GROQ_MODEL", "m")
+
+    def broken_groq(**_kwargs: object) -> None:
+        raise TypeError("invalid base_url")
+
+    monkeypatch.setattr(
+        "job_helper.infrastructure.ai.groq_fit_model.Groq",
+        broken_groq,
+    )
+    assert open_fit_explainer() is None
+
+    with pytest.raises(ValueError, match="inicializar el cliente Groq"):
+        GroqFitExplainer(api_key="k", model="m")
+
+
 def test_init_requires_groq_env_when_not_passed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

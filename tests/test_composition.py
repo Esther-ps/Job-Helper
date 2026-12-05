@@ -8,6 +8,12 @@ from unittest.mock import patch
 
 import pytest
 
+from job_helper.application.daily_offer_selection import (
+    RUN_RESULT_COMPLETED,
+    RUN_RESULT_FAILED,
+    DailySelectionResult,
+    DailySelectionRun,
+)
 from job_helper.application.run_brake import RunBlockedError
 from job_helper.composition import OfferSourceMode, build_app
 from job_helper.infrastructure.browser.chrome_session import ChromeSession
@@ -88,6 +94,69 @@ def test_linkedin_mode_checks_block_before_chrome(tmp_path: Path) -> None:
         chrome_start.assert_not_called()
         open_memory.assert_not_called()
         open_groq.assert_not_called()
+
+
+def test_chrome_close_failure_logs_failed_after_successful_run(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    app = build_app(
+        criteria_path=_fixture_criteria(tmp_path),
+        profile_path=_fixture_profile(tmp_path),
+        data_dir=data_dir,
+        offer_source_mode=OfferSourceMode.LINKEDIN,
+    )
+    selection = DailySelectionResult(offers=(), empty_message="vacío")
+
+    def successful_run(*, brake, criteria, **_kwargs: object) -> DailySelectionRun:
+        brake.start(limits=criteria.limits)
+        return DailySelectionRun(
+            selection=selection,
+            run_result=RUN_RESULT_COMPLETED,
+        )
+
+    with (
+        patch("job_helper.composition.open_offer_memory"),
+        patch("job_helper.composition.open_fit_explainer", return_value=None),
+        patch.object(ChromeSession, "start"),
+        patch.object(ChromeSession, "connect"),
+        patch.object(ChromeSession, "close", side_effect=OSError("cleanup failed")),
+        patch(
+            "job_helper.composition.run_daily_offer_selection",
+            side_effect=successful_run,
+        ),
+    ):
+        with pytest.raises(OSError, match="cleanup failed"):
+            app.run_daily_selection()
+    log_path = data_dir / "runs.jsonl"
+    payload = json.loads(log_path.read_text(encoding="utf-8").strip())
+    assert payload["result"] == RUN_RESULT_FAILED
+
+
+def test_chrome_close_failure_preserves_primary_run_error(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    app = build_app(
+        criteria_path=_fixture_criteria(tmp_path),
+        profile_path=_fixture_profile(tmp_path),
+        data_dir=data_dir,
+        offer_source_mode=OfferSourceMode.LINKEDIN,
+    )
+
+    def failing_run(*, brake, criteria, **_kwargs: object) -> DailySelectionRun:
+        brake.start(limits=criteria.limits)
+        raise ValueError("run failed")
+
+    with (
+        patch("job_helper.composition.open_offer_memory"),
+        patch("job_helper.composition.open_fit_explainer", return_value=None),
+        patch.object(ChromeSession, "start"),
+        patch.object(ChromeSession, "connect"),
+        patch.object(ChromeSession, "close", side_effect=OSError("cleanup failed")),
+        patch(
+            "job_helper.composition.run_daily_offer_selection", side_effect=failing_run
+        ),
+    ):
+        with pytest.raises(ValueError, match="run failed") as exc_info:
+            app.run_daily_selection()
+    assert isinstance(exc_info.value.__cause__, OSError)
 
 
 def test_preparation_failure_writes_failed_run_log(tmp_path: Path) -> None:

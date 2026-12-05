@@ -21,7 +21,7 @@ El resultado de cada pasada es una lista corta, ordenada por encaje, con detalle
 | --- | --- |
 | Selección diaria | `build_app().run_daily_selection()` orquesta bloqueo, recogida, puntuación y tope de **5** ofertas por encima de `fit_threshold`. |
 | Puntuación local | Entero 0–100 y seis dimensiones (`score_offer`); misma oferta y mismos datos → misma cifra. |
-| Explicaciones (opcional) | Groq solo redacta; no altera la puntuación. Sin Groq, la selección sigue. |
+| Explicaciones (opcional) | Groq solo redacta; no altera la puntuación. Sin Groq o sin explicación generada, el informe marca fortalezas y gaps como `(sin evaluar)`; con Groq y listas vacías, `(ninguno)`. |
 | Fuentes de ofertas | **LinkedIn** (Chrome + Playwright) o **ficheros JSON** de prueba (sin red). |
 | Seguridad de ejecución | Pausas humanas, detección de riesgo, fichero `data/run-block` y registro en `data/runs.jsonl`. |
 | Persistencia | SQLite obligatorio para estado; Mem0 + Qdrant opcionales como memoria auxiliar. |

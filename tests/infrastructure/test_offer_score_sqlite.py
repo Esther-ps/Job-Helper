@@ -220,7 +220,7 @@ def test_sqlite_write_failure_raises_technical_store_error(
         del fit
         raise sqlite3.OperationalError("simulated disk I/O error")
 
-    monkeypatch.setattr(store, "put", failing_put)
+    monkeypatch.setattr(store, "put_all", lambda fits: failing_put(fits[0]))
 
     with pytest.raises(OfferScoreStoreError) as exc_info:
         score_offers(

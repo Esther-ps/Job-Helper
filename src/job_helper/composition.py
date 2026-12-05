@@ -7,14 +7,21 @@ from enum import StrEnum
 from pathlib import Path
 
 from job_helper.application.daily_offer_selection import (
+    RUN_RESULT_FAILED,
     DailySelectionResult,
+    DailySelectionRun,
     format_daily_selection_report,
     run_daily_offer_selection,
 )
 from job_helper.application.fit_explainer import FitExplainer
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
-from job_helper.application.run_brake import RunBrake, build_run_brake, ensure_run_not_blocked
+from job_helper.application.run_brake import (
+    RiskDetectedError,
+    RunBrake,
+    build_run_brake,
+    ensure_run_not_blocked,
+)
 from job_helper.domain.criteria import Criteria
 from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
 from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
@@ -77,6 +84,8 @@ class JobHelperApp:
                 profile_dir=Path(".job-helper/chrome-profile"),
                 port_file=self.data_dir / "chrome-port",
             )
+            run_outcome: DailySelectionRun | None = None
+            run_error: BaseException | None = None
             try:
                 session.start()
                 session.connect()
@@ -84,7 +93,7 @@ class JobHelperApp:
                     new_page=session.new_page,
                     brake=brake,
                 )
-                return run_daily_offer_selection(
+                outcome = run_daily_offer_selection(
                     criteria=criteria,
                     profile_text=profile_text,
                     source=source,
@@ -92,9 +101,38 @@ class JobHelperApp:
                     offer_memory=offer_memory,
                     brake=brake,
                     fit_explainer=fit_explainer,
+                    finalize_run=False,
                 )
+                assert isinstance(outcome, DailySelectionRun)
+                run_outcome = outcome
+            except Exception as exc:
+                run_error = exc
+                raise
             finally:
-                session.close()
+                close_error: BaseException | None = None
+                try:
+                    session.close()
+                except Exception as exc:
+                    close_error = exc
+                if run_outcome is not None:
+                    logged_result = (
+                        RUN_RESULT_FAILED
+                        if close_error is not None
+                        else run_outcome.run_result
+                    )
+                    _try_finish_run(brake, result=logged_result)
+                elif run_error is not None and not isinstance(
+                    run_error, RiskDetectedError
+                ):
+                    _try_finish_run(brake, result=RUN_RESULT_FAILED)
+                if run_error is not None:
+                    if close_error is not None:
+                        raise run_error from close_error
+                    raise run_error
+                if close_error is not None:
+                    raise close_error
+            assert run_outcome is not None
+            return run_outcome.selection
         except Exception:
             brake.record_preparation_failure(
                 limits=criteria.limits if criteria is not None else None,
@@ -132,6 +170,13 @@ class JobHelperApp:
 
     def _offer_memory(self) -> OfferMemory:
         return open_offer_memory(data_dir=self.data_dir)
+
+
+def _try_finish_run(brake: RunBrake, *, result: str) -> None:
+    try:
+        brake.finish(result=result)
+    except RuntimeError:
+        return
 
 
 def build_app(

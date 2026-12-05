@@ -150,6 +150,17 @@ class FakeOfferScoreStore:
             raise OSError("write failed")
         self._records[offer_id] = fit
 
+    def put_all(self, fits: tuple[OfferFit, ...]) -> None:
+        snapshot = dict(self._records)
+        calls_before = list(self.put_calls)
+        try:
+            for fit in fits:
+                self.put(fit)
+        except Exception:
+            self._records = snapshot
+            self.put_calls = calls_before
+            raise
+
 
 class FailingReadStore:
     def seen_ids(self) -> frozenset[str]:
@@ -157,6 +168,10 @@ class FailingReadStore:
 
     def put(self, fit: OfferFit) -> None:
         del fit
+
+    def put_all(self, fits: tuple[OfferFit, ...]) -> None:
+        for fit in fits:
+            self.put(fit)
 
 
 class FakeRunBlocker:
@@ -365,6 +380,117 @@ def test_works_without_groq_or_mem0() -> None:
     result, _, log = _run(cards=(_card("plain"),))
     assert len(result.offers) == 1
     assert log.entries[-1].result == RUN_RESULT_COMPLETED
+    report = format_daily_selection_report(result)
+    assert "(sin evaluar)" in report
+    assert "  (ninguno)" not in report
+
+
+class MultiSearchOfferSource:
+    def __init__(self, cards_by_search: list[tuple[JobOffer, ...]]) -> None:
+        self._cards_by_search = cards_by_search
+        self._index = 0
+
+    def list_cards(self, search: SearchCriteria) -> tuple[JobOffer, ...]:
+        del search
+        if self._index >= len(self._cards_by_search):
+            return ()
+        cards = self._cards_by_search[self._index]
+        self._index += 1
+        return cards
+
+    def open_card(self, card: JobOffer, *, criteria: Criteria) -> JobOffer:
+        del criteria
+        return card
+
+
+def test_empty_search_then_quota_yields_completed_not_failed() -> None:
+    criteria = Criteria(
+        searches=(
+            SearchCriteria(
+                roles=("backend",),
+                locations=("Madrid",),
+                modalities=(WorkModality.REMOTE,),
+                posted_within="f_TPR=r86400",
+            ),
+            SearchCriteria(
+                roles=("data",),
+                locations=("Barcelona",),
+                modalities=(WorkModality.REMOTE,),
+                posted_within="f_TPR=r86400",
+            ),
+        ),
+        limits=ExecutionLimits(
+            max_searches=1,
+            max_offers_opened=30,
+            max_profiles_visited=3,
+            fit_threshold=70,
+        ),
+        company_trust_signals=("verified_page",),
+        accepted_languages=("español", "inglés"),
+        preferences=_criteria().preferences,
+        exclusions=_criteria().exclusions,
+        rubric=_criteria().rubric,
+        rules=_criteria().rules,
+    )
+    clock = lambda: datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)  # noqa: E731
+    log = FakeRunLog()
+    brake = build_run_brake(FakeRunBlocker(), log, clock=clock)
+    result = run_daily_offer_selection(
+        criteria=criteria,
+        profile_text=_PROFILE,
+        source=MultiSearchOfferSource([(), ()]),
+        score_store=FakeOfferScoreStore(),
+        offer_memory=NullOfferMemory(),
+        brake=brake,
+        fit_explainer=None,
+        startup_sleep=lambda _seconds: None,
+        between_steps=lambda: 0.0,
+        step_sleep=lambda _seconds: None,
+    )
+    assert result.offers == ()
+    assert log.entries[-1].result == RUN_RESULT_COMPLETED_PARTIAL
+
+
+def test_finalize_run_deferred_leaves_logging_to_caller() -> None:
+    clock = lambda: datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)  # noqa: E731
+    log = FakeRunLog()
+    brake = build_run_brake(FakeRunBlocker(), log, clock=clock)
+    from job_helper.application.daily_offer_selection import DailySelectionRun
+
+    outcome = run_daily_offer_selection(
+        criteria=_criteria(),
+        profile_text=_PROFILE,
+        source=FakeOfferSource((_card("plain"),)),
+        score_store=FakeOfferScoreStore(),
+        offer_memory=NullOfferMemory(),
+        brake=brake,
+        fit_explainer=None,
+        startup_sleep=lambda _seconds: None,
+        between_steps=lambda: 0.0,
+        step_sleep=lambda _seconds: None,
+        finalize_run=False,
+    )
+    assert isinstance(outcome, DailySelectionRun)
+    assert log.entries == []
+
+
+def test_format_shows_none_when_explanation_was_evaluated_empty() -> None:
+    card = _card("fmt")
+    criteria = _criteria()
+    breakdown = score_offer(card, criteria=criteria, profile_text=_PROFILE)
+    fit = build_offer_fit(
+        offer=card,
+        score=breakdown.total,
+        dimension_scores=breakdown.dimensions,
+        explanation="Evaluado sin detalle.",
+        strengths=(),
+        unmet_requirements=(),
+        fit_threshold=criteria.limits.fit_threshold,
+        explanation_evaluated=True,
+    )
+    text = format_daily_selection(fit)
+    assert "  (ninguno)" in text
+    assert "(sin evaluar)" not in text
 
 
 def test_format_includes_required_fields() -> None:

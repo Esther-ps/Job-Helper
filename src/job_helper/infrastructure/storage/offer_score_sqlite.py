@@ -125,6 +125,57 @@ class SqliteOfferScoreStore:
                 ),
             )
 
+    def put_all(self, fits: tuple[OfferFit, ...]) -> None:
+        if not fits:
+            return
+        updated_at = _iso_utc(datetime.now(timezone.utc))
+        with self._connection() as conn:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                for fit in fits:
+                    dimension_blob = json.dumps(
+                        fit.dimension_scores.model_dump(),
+                        ensure_ascii=False,
+                    )
+                    conn.execute(
+                        """
+                        INSERT INTO offer_scores (
+                            linkedin_id,
+                            status,
+                            score,
+                            dimension_scores,
+                            explanation,
+                            strengths,
+                            unmet_requirements,
+                            updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(linkedin_id) DO UPDATE SET
+                            status = excluded.status,
+                            score = excluded.score,
+                            dimension_scores = excluded.dimension_scores,
+                            explanation = excluded.explanation,
+                            strengths = excluded.strengths,
+                            unmet_requirements = excluded.unmet_requirements,
+                            updated_at = excluded.updated_at
+                        """,
+                        (
+                            fit.offer.linkedin_id,
+                            fit.status.value,
+                            fit.score,
+                            dimension_blob,
+                            fit.explanation,
+                            json.dumps(list(fit.strengths), ensure_ascii=False),
+                            json.dumps(
+                                list(fit.unmet_requirements), ensure_ascii=False
+                            ),
+                            updated_at,
+                        ),
+                    )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
     def seen_ids(self) -> frozenset[str]:
         with self._connection() as conn:
             rows = conn.execute("SELECT linkedin_id FROM offer_scores").fetchall()

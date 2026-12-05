@@ -69,7 +69,7 @@ def score_offers(
             cause=cause,
         ) from cause
 
-    scored: list[OfferFit] = []
+    pending: list[OfferFit] = []
     fit_threshold = criteria.limits.fit_threshold
     scored_this_run: set[str] = set()
 
@@ -83,7 +83,7 @@ def score_offers(
             criteria=criteria,
             profile_text=profile_text,
         )
-        explanation, strengths, unmet = _explain_offer(
+        explanation, strengths, unmet, explanation_evaluated = _explain_offer(
             offer,
             criteria=criteria,
             profile_text=profile_text,
@@ -99,18 +99,21 @@ def score_offers(
             strengths=strengths,
             unmet_requirements=unmet,
             fit_threshold=fit_threshold,
+            explanation_evaluated=explanation_evaluated,
         )
+        pending.append(fit)
 
-        try:
-            score_store.put(fit)
-        except DomainError:
-            raise
-        except Exception as cause:
-            raise OfferScoreStoreError(
-                message="No se pudo guardar la puntuación de la oferta.",
-                cause=cause,
-            ) from cause
+    try:
+        score_store.put_all(tuple(pending))
+    except DomainError:
+        raise
+    except Exception as cause:
+        raise OfferScoreStoreError(
+            message="No se pudo guardar la puntuación de la oferta.",
+            cause=cause,
+        ) from cause
 
+    for fit in pending:
         try:
             offer_memory.remember(fit)
         except DomainError:
@@ -118,9 +121,7 @@ def score_offers(
         except Exception:
             pass
 
-        scored.append(fit)
-
-    return _finalize_scored(scored, fit_threshold)
+    return _finalize_scored(pending, fit_threshold)
 
 
 def _finalize_scored(
@@ -140,9 +141,9 @@ def _explain_offer(
     profile_text: str,
     domain_score: int,
     fit_explainer: FitExplainer | None,
-) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+) -> tuple[str, tuple[str, ...], tuple[str, ...], bool]:
     if fit_explainer is None:
-        return "", (), ()
+        return "", (), (), False
     try:
         explained = fit_explainer.explain(
             offer,
@@ -153,7 +154,7 @@ def _explain_offer(
     except DomainError:
         raise
     except Exception:
-        return "", (), ()
+        return "", (), (), False
     safe = sanitize_fit_explanation(
         explained,
         offer_description=offer.description,
@@ -163,4 +164,5 @@ def _explain_offer(
         safe.explanation,
         safe.strengths,
         safe.unmet_requirements,
+        True,
     )

@@ -45,6 +45,14 @@ class DailySelectionResult:
         return bool(self.offers)
 
 
+@dataclass(frozen=True, slots=True)
+class DailySelectionRun:
+    """Resultado de selección y estado de ejecución antes del cierre de recursos."""
+
+    selection: DailySelectionResult
+    run_result: str
+
+
 def empty_selection_message(*, fit_threshold: int) -> str:
     return f"Ninguna oferta alcanza el umbral mínimo de encaje ({fit_threshold})."
 
@@ -73,7 +81,8 @@ def run_daily_offer_selection(
     startup_sleep: Callable[[float], None] = time.sleep,
     between_steps: Callable[[], float] = between_steps_delay,
     step_sleep: Callable[[float], None] = time.sleep,
-) -> DailySelectionResult:
+    finalize_run: bool = True,
+) -> DailySelectionResult | DailySelectionRun:
     """Orquesta recogida y puntuación; persiste y devuelve hasta cinco ofertas."""
     startup_sleep(startup_delay())
     try:
@@ -120,12 +129,18 @@ def run_daily_offer_selection(
             if selection
             else empty_selection_message(fit_threshold=criteria.limits.fit_threshold)
         )
-        return DailySelectionResult(offers=selection, empty_message=empty_message)
+        selection_result = DailySelectionResult(
+            offers=selection,
+            empty_message=empty_message,
+        )
+        if finalize_run:
+            return selection_result
+        return DailySelectionRun(selection=selection_result, run_result=run_result)
     except RiskDetectedError:
         should_finish = False
         raise
     finally:
-        if should_finish:
+        if should_finish and finalize_run:
             _finish_run(brake, result=run_result)
 
 
@@ -165,17 +180,22 @@ def format_daily_selection(fit: OfferFit) -> str:
     """Texto legible con los campos exigidos para una oferta de la selección."""
     offer = fit.offer
     dims = fit.dimension_scores
-    strength_lines = (
-        "\n".join(f"  - {item}" for item in fit.strengths)
-        if fit.strengths
-        else "  (ninguno)"
-    )
-    gap_lines = (
-        "\n".join(f"  - {item}" for item in fit.unmet_requirements)
-        if fit.unmet_requirements
-        else "  (ninguno)"
-    )
-    explanation = fit.explanation.strip() or "(sin explicación)"
+    if not fit.explanation_evaluated:
+        strength_lines = "  (sin evaluar)"
+        gap_lines = "  (sin evaluar)"
+        explanation = "(sin evaluar)"
+    else:
+        strength_lines = (
+            "\n".join(f"  - {item}" for item in fit.strengths)
+            if fit.strengths
+            else "  (ninguno)"
+        )
+        gap_lines = (
+            "\n".join(f"  - {item}" for item in fit.unmet_requirements)
+            if fit.unmet_requirements
+            else "  (ninguno)"
+        )
+        explanation = fit.explanation.strip() or "(sin explicación)"
     return (
         f"{offer.title}\n"
         f"  Empresa: {offer.company}\n"

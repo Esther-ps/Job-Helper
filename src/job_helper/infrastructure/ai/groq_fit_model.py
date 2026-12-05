@@ -105,7 +105,14 @@ class GroqFitExplainer:
             msg = "Falta el modelo Groq en el entorno."
             raise ValueError(msg)
         self._model = resolved_model
-        self._client = client if client is not None else Groq(api_key=resolved_key)
+        if client is not None:
+            self._client = client
+            return
+        try:
+            self._client = Groq(api_key=resolved_key)
+        except Exception as cause:
+            msg = "No se pudo inicializar el cliente Groq."
+            raise ValueError(msg) from cause
 
     def explain(
         self,
