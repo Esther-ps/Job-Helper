@@ -25,6 +25,7 @@ class RunLogEntry:
     max_profiles_visited: int
     signal: RiskSignal | None
     result: str
+    run_id: str | None = None
 
 
 @runtime_checkable

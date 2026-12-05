@@ -32,6 +32,8 @@ class JsonRunLog:
             "signal": entry.signal.value if entry.signal is not None else None,
             "result": entry.result,
         }
+        if entry.run_id is not None:
+            payload["run_id"] = entry.run_id
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW

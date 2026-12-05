@@ -85,21 +85,45 @@ def test_run_daily_selection_notebook_prueba_mode(tmp_path: Path) -> None:
     assert "jh-card" in html_out or "jh-banner" in html_out
 
 
-def test_notebook_run_result_ignores_stale_log_line(tmp_path: Path) -> None:
+def test_notebook_run_result_ignores_other_execution_ids(tmp_path: Path) -> None:
     log = tmp_path / "runs.jsonl"
-    log.write_text('{"result": "failed"}\n', encoding="utf-8")
+    log.write_text(
+        '{"result": "failed", "run_id": "otra-ejecucion"}\n',
+        encoding="utf-8",
+    )
     empty = DailySelectionResult(
         offers=(),
         empty_message="Ninguna oferta alcanza el umbral mínimo de encaje (70).",
     )
     run_result, from_log = _notebook_run_result(
         log_path=log,
-        entries_before=1,
+        execution_id="esta-ejecucion",
         result=empty,
         execution_failed=False,
     )
     assert run_result == RUN_RESULT_COMPLETED_EMPTY
     assert from_log is False
+
+
+def test_notebook_run_result_reads_log_for_matching_execution_id(
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "runs.jsonl"
+    execution_id = "ejecucion-actual"
+    log.write_text(
+        '{"result": "failed", "run_id": "otra"}\n'
+        f'{{"result": "completed_partial", "run_id": "{execution_id}"}}\n',
+        encoding="utf-8",
+    )
+    empty = DailySelectionResult(offers=(), empty_message="")
+    run_result, from_log = _notebook_run_result(
+        log_path=log,
+        execution_id=execution_id,
+        result=empty,
+        execution_failed=False,
+    )
+    assert run_result == "completed_partial"
+    assert from_log is True
 
 
 def test_notebook_run_result_close_incomplete_prefers_failed_without_log(
@@ -144,7 +168,7 @@ def test_notebook_run_result_close_incomplete_prefers_failed_without_log(
     result = DailySelectionResult(offers=(fit,), empty_message="")
     run_result, from_log = _notebook_run_result(
         log_path=log,
-        entries_before=1,
+        execution_id="sin-registro",
         result=result,
         execution_failed=False,
         close_incomplete=True,
@@ -157,7 +181,7 @@ def test_notebook_run_result_failed_without_new_log_line(tmp_path: Path) -> None
     log = tmp_path / "runs.jsonl"
     run_result, from_log = _notebook_run_result(
         log_path=log,
-        entries_before=0,
+        execution_id="fallida-sin-log",
         result=None,
         execution_failed=True,
     )

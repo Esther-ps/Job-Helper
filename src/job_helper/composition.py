@@ -40,8 +40,8 @@ from job_helper.application.notebook_presenter import (
     render_selection_html,
 )
 from job_helper.application.notebook_run_log import (
-    count_run_log_entries,
-    read_run_result_after,
+    new_notebook_execution_id,
+    read_run_result_for_id,
 )
 from job_helper.application.notebook_sandbox import (
     NotebookSandboxBusyError,
@@ -127,10 +127,12 @@ class JobHelperApp:
     def load_profile_text(self) -> str:
         return load_profile(self.profile_path)
 
-    def run_daily_selection(self) -> DailySelectionResult:
+    def run_daily_selection(
+        self, *, notebook_run_id: str | None = None
+    ) -> DailySelectionResult:
         blocker = FileRunBlocker(self.data_dir / "run-block")
         log_writer = JsonRunLog(self.data_dir / "runs.jsonl")
-        brake = build_run_brake(blocker, log_writer)
+        brake = build_run_brake(blocker, log_writer, run_id=notebook_run_id)
         run_lock = FileRunLock(self.data_dir / "run.lock")
         criteria: Criteria | None = None
         score_store: OfferScoreStore | None = None
@@ -347,13 +349,13 @@ class JobHelperApp:
 
     def _run_daily_selection_notebook_impl(self) -> NotebookExecutionView:
         log_path = self.data_dir / "runs.jsonl"
-        entries_before = count_run_log_entries(log_path)
+        execution_id = new_notebook_execution_id()
         try:
-            result = self.run_daily_selection()
+            result = self.run_daily_selection(notebook_run_id=execution_id)
         except DailySelectionIncompleteError as exc:
             run_result, from_current = _notebook_run_result(
                 log_path=log_path,
-                entries_before=entries_before,
+                execution_id=execution_id,
                 result=exc.selection,
                 execution_failed=False,
                 close_incomplete=True,
@@ -368,7 +370,7 @@ class JobHelperApp:
         except Exception as exc:
             run_result, from_current = _notebook_run_result(
                 log_path=log_path,
-                entries_before=entries_before,
+                execution_id=execution_id,
                 result=None,
                 execution_failed=True,
             )
@@ -381,7 +383,7 @@ class JobHelperApp:
             )
         run_result, from_current = _notebook_run_result(
             log_path=log_path,
-            entries_before=entries_before,
+            execution_id=execution_id,
             result=result,
             execution_failed=False,
         )
@@ -687,7 +689,8 @@ def reset_notebook_prueba_data(
     root = project_root or find_project_root()
     target = notebook_test_data_dir(project_root=root)
     validate_notebook_sandbox_target(target=target, project_root=root)
-    lock = FileRunLock(target / "run.lock")
+    lock_path = target / "run.lock"
+    lock = FileRunLock(lock_path)
     try:
         lock.acquire()
     except RunLockError as exc:
@@ -696,7 +699,7 @@ def reset_notebook_prueba_data(
             "no se pueden reiniciar los datos ahora."
         ) from exc
     try:
-        return clear_notebook_sandbox_directory(target)
+        return clear_notebook_sandbox_directory(target, preserve_lock=lock_path)
     finally:
         lock.release()
 
@@ -757,12 +760,12 @@ def build_app(
 def _notebook_run_result(
     *,
     log_path: Path,
-    entries_before: int,
+    execution_id: str,
     result: DailySelectionResult | None,
     execution_failed: bool,
     close_incomplete: bool = False,
 ) -> tuple[str, bool]:
-    logged = read_run_result_after(log_path, entries_before)
+    logged = read_run_result_for_id(log_path, execution_id)
     if logged is not None:
         return logged, True
     if close_incomplete:

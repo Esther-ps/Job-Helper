@@ -54,10 +54,12 @@ class RunBrake:
         log_writer: RunLogWriter,
         *,
         clock: Callable[[], datetime] = utc_now,
+        run_id: str | None = None,
     ) -> None:
         self._blocker = blocker
         self._log_writer = log_writer
         self._clock = clock
+        self._run_id = run_id
         self._started = False
         self._ended = False
         self._started_at: datetime | None = None
@@ -138,6 +140,7 @@ class RunBrake:
                     max_profiles_visited=max_profiles,
                     signal=None,
                     result="failed",
+                    run_id=self._run_id,
                 )
             )
         except OSError as cause:
@@ -177,6 +180,7 @@ class RunBrake:
                     max_profiles_visited=self._max_profiles_visited,
                     signal=signal,
                     result=result,
+                    run_id=self._run_id,
                 )
             )
         except OSError as cause:
@@ -190,5 +194,6 @@ def build_run_brake(
     log_writer: RunLogWriter,
     *,
     clock: Callable[[], datetime] = utc_now,
+    run_id: str | None = None,
 ) -> RunBrake:
-    return RunBrake(blocker, log_writer, clock=clock)
+    return RunBrake(blocker, log_writer, clock=clock, run_id=run_id)
