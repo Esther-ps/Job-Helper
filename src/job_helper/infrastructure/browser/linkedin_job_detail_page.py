@@ -42,8 +42,11 @@ _JOB_SHELL_MARKERS = (
     "jobs-unified-top-card",
     "job-details-jobs-unified-top-card",
     "jobs-details-top-card",
+    "jobs-details__main-content",
+    "jobs-search__job-details",
     "jobs-description",
     "show-more-less-html",
+    'id="job-details"',
 )
 
 

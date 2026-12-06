@@ -11,6 +11,7 @@ from job_helper.application.run_brake import RunBrake
 from job_helper.domain.criteria import Criteria, SearchCriteria
 from job_helper.domain.human_pacer import (
     between_steps_delay,
+    offer_detail_retry_wait_ms,
     offer_detail_wait_budget_ms,
     offer_reading_delay,
     offer_step_delay,
@@ -22,10 +23,14 @@ from job_helper.domain.job_detail_discard import (
     discard_reason_label,
 )
 from job_helper.domain.job_offer import JobOffer
+from job_helper.infrastructure.browser.linkedin_detail_debug import (
+    save_job_detail_html,
+)
 from job_helper.infrastructure.browser.linkedin_job_detail_interaction import (
     prepare_job_detail_page,
     read_description_from_page,
     read_job_header_from_page,
+    scroll_job_detail_into_view,
 )
 from job_helper.infrastructure.browser.linkedin_job_detail_page import (
     classify_empty_job_detail,
@@ -152,6 +157,7 @@ class LinkedInOfferSource:
                 url=self._driver.current_url(),
                 linkedin_id=card.linkedin_id,
             )
+        save_job_detail_html(linkedin_id=card.linkedin_id, html=html)
         raise BrowserSessionError(
             message=discard_reason_label(reason),
             discard_reason=reason.value,
@@ -182,6 +188,15 @@ class LinkedInOfferSource:
         self._driver.observe_current(brake=self._brake)
         header = read_job_header_from_page(page)
         live_description = read_description_from_page(page)
+        if not live_description.strip():
+            scroll_job_detail_into_view(page)
+            prepare_job_detail_page(
+                page,
+                sleeper=self._sleep,
+                between_steps=offer_step_delay,
+                max_wait_ms=offer_detail_retry_wait_ms(),
+            )
+            live_description = read_description_from_page(page)
         updates = dict(header)
         if live_description.strip():
             updates["description"] = live_description

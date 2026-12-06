@@ -7,6 +7,10 @@ import re
 from html.parser import HTMLParser
 
 from job_helper.domain.job_offer import JobOffer, WorkModality
+from job_helper.infrastructure.browser.linkedin_json_description import (
+    description_from_html_script_blobs,
+    strip_html_tags,
+)
 from job_helper.infrastructure.browser.offer_page_parse import (
     ParsedSearchCards,
 )
@@ -103,6 +107,14 @@ _DESCRIPTION_CAPTURE_CLASSES = frozenset(
     }
 )
 
+_DESCRIPTION_CAPTURE_CLASS_FRAGMENTS = (
+    "show-more-less-html__markup",
+    "jobs-description-content",
+    "jobs-box__html-content",
+    "jobs-description__content",
+    "jobs-description__text",
+)
+
 
 class _DescriptionParser(HTMLParser):
     def __init__(self) -> None:
@@ -117,9 +129,18 @@ class _DescriptionParser(HTMLParser):
                 return frozenset(value.split())
         return frozenset()
 
+    def _opens_capture(self, attrs: list[tuple[str, str | None]]) -> bool:
+        classes = self._classes(attrs)
+        if classes & _DESCRIPTION_CAPTURE_CLASSES:
+            return True
+        return any(
+            any(fragment in token for fragment in _DESCRIPTION_CAPTURE_CLASS_FRAGMENTS)
+            for token in classes
+        )
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         del tag
-        opens_capture = bool(self._classes(attrs) & _DESCRIPTION_CAPTURE_CLASSES)
+        opens_capture = self._opens_capture(attrs)
         self._capture_opens.append(opens_capture)
         if opens_capture:
             self._capture_depth += 1
@@ -171,32 +192,13 @@ def _job_posting_description_from_ld(payload: object) -> str:
     if at_type == "JobPosting":
         description = payload.get("description")
         if isinstance(description, str):
-            return _strip_html_tags(description)
+            return strip_html_tags(description)
     for value in payload.values():
         if isinstance(value, (dict, list)):
             text = _job_posting_description_from_ld(value)
             if text:
                 return text
     return ""
-
-
-class _StripHtmlParser(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self._chunks: list[str] = []
-
-    def handle_data(self, data: str) -> None:
-        if data.strip():
-            self._chunks.append(data.strip())
-
-    def text(self) -> str:
-        return "\n".join(self._chunks).strip()
-
-
-def _strip_html_tags(raw: str) -> str:
-    parser = _StripHtmlParser()
-    parser.feed(raw)
-    return parser.text()
 
 
 def _description_from_embedded_json(html: str) -> str:
@@ -217,6 +219,9 @@ def extract_live_job_description(html: str) -> str:
     if text:
         return text
     text = _description_from_json_ld(html)
+    if text:
+        return text
+    text = description_from_html_script_blobs(html)
     if text:
         return text
     text = _description_from_embedded_json(html)

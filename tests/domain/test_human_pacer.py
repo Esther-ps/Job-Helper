@@ -12,6 +12,7 @@ import job_helper.domain.human_pacer as human_pacer
 from job_helper.domain.human_pacer import (
     between_steps_delay,
     max_offer_open_seconds,
+    offer_detail_retry_wait_ms,
     offer_detail_wait_budget_ms,
     offer_reading_delay,
     offer_step_delay,
@@ -82,6 +83,7 @@ def test_offer_detail_wait_budget_fits_total_open_budget() -> None:
     rough = (
         offer_step_delay() * 4
         + offer_detail_wait_budget_ms() / 1000.0
+        + offer_detail_retry_wait_ms() / 1000.0
         + offer_reading_delay("x" * 2000)
     )
     assert rough <= max_offer_open_seconds() + 1.0

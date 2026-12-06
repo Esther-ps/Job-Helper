@@ -48,14 +48,15 @@ class _PageDouble:
 
 
 def test_read_description_from_page_returns_visible_text() -> None:
+    description = (
+        "Stack Python y APIs REST. Trabajo híbrido en Madrid con equipo ágil."
+    )
     page = _PageDouble(
         locators={
-            ".jobs-description__content": _LocatorDouble(
-                text="Stack Python y APIs REST."
-            ),
+            ".jobs-description__content": _LocatorDouble(text=description),
         },
     )
-    assert read_description_from_page(page) == "Stack Python y APIs REST."
+    assert read_description_from_page(page) == description
 
 
 def test_prepare_job_detail_page_clicks_show_more_footer() -> None:

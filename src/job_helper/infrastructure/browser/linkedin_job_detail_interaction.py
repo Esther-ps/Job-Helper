@@ -22,7 +22,88 @@ _DESCRIPTION_SELECTORS = (
     "#job-details",
     "article.jobs-description__container",
     "div[data-test-description]",
+    ".jobs-details__main-content .jobs-box__html-content",
+    ".jobs-details__main-content",
 )
+
+_DESCRIPTION_WAIT_SELECTORS = _DESCRIPTION_SELECTORS + (
+    '[class*="jobs-description-content"]',
+    '[class*="show-more-less-html"]',
+    ".jobs-search__job-details--container",
+)
+
+_MIN_DOM_DESCRIPTION_CHARS = 40
+
+_EVALUATE_READ_DESCRIPTION = """(selectors) => {
+    const minLen = 40;
+    const readNode = (node) => {
+        if (!node) return '';
+        const text = (node.innerText || node.textContent || '').trim();
+        return text.length >= minLen ? text : '';
+    };
+    const walkJson = (node) => {
+        let best = '';
+        const visit = (item) => {
+            if (!item || typeof item !== 'object') return;
+            if (Array.isArray(item)) {
+                item.forEach(visit);
+                return;
+            }
+            const desc = item.description ?? item.jobDescription;
+            if (typeof desc === 'string' && desc.trim().length >= minLen) {
+                if (desc.trim().length > best.length) best = desc.trim();
+            } else if (desc && typeof desc === 'object') {
+                const t = desc.text ?? desc.rawText
+                    ?? (desc.localized && desc.localized.text);
+                if (typeof t === 'string' && t.trim().length >= minLen
+                    && t.trim().length > best.length) {
+                    best = t.trim();
+                }
+            }
+            Object.values(item).forEach(visit);
+        };
+        visit(node);
+        return best;
+    };
+    for (const sel of selectors) {
+        const nodes = document.querySelectorAll(sel);
+        for (const node of nodes) {
+            const text = readNode(node);
+            if (text) return text;
+        }
+    }
+    const wild = document.querySelectorAll(
+        '[class*="jobs-description"], [class*="show-more-less-html"], '
+        + '#job-details, [data-test-description]'
+    );
+    let longest = '';
+    for (const node of wild) {
+        const text = readNode(node);
+        if (text.length > longest.length) longest = text;
+    }
+    if (longest.length >= minLen) return longest;
+  const ldScripts = document.querySelectorAll(
+      'script[type="application/ld+json"]'
+  );
+  for (const script of ldScripts) {
+      try {
+          const found = walkJson(JSON.parse(script.textContent || ''));
+          if (found) return found;
+      } catch (e) { /* ignore */ }
+  }
+  const blobs = document.querySelectorAll(
+      'script[type="application/json"], script:not([type]), code'
+  );
+  for (const el of blobs) {
+      const raw = (el.textContent || '').trim();
+      if (raw.length < 24 || (raw[0] !== '{' && raw[0] !== '[')) continue;
+      try {
+          const found = walkJson(JSON.parse(raw));
+          if (found.length > longest.length) longest = found;
+      } catch (e) { /* ignore */ }
+  }
+  return longest.length >= minLen ? longest : '';
+}"""
 
 _TITLE_SELECTORS = (
     "h1.job-details-jobs-unified-top-card__job-title",
@@ -52,7 +133,30 @@ _SHOW_MORE_LABELS = (
     re.compile(r"see\s+more", re.IGNORECASE),
 )
 
-_PER_SELECTOR_WAIT_MS = 3_500
+_PER_SELECTOR_WAIT_MS = 4_000
+def scroll_job_detail_into_view(page: Any) -> None:
+    evaluate = getattr(page, "evaluate", None)
+    if not callable(evaluate):
+        return
+    try:
+        evaluate(
+            """() => {
+                const targets = [
+                    document.querySelector('#job-details'),
+                    document.querySelector('.jobs-details__main-content'),
+                    document.querySelector('[class*="jobs-description"]'),
+                    document.querySelector('.jobs-search__job-details--container'),
+                ].filter(Boolean);
+                const node = targets[0];
+                if (node && node.scrollIntoView) {
+                    node.scrollIntoView({ block: 'center', behavior: 'instant' });
+                } else {
+                    window.scrollBy(0, Math.min(900, window.innerHeight));
+                }
+            }"""
+        )
+    except Exception:
+        return
 
 
 def _locator(page: Any, selector: str) -> Any:
@@ -102,7 +206,7 @@ def prepare_job_detail_page(
     deadline = time.monotonic() + budget_ms / 1000.0
     wait_for = getattr(page, "wait_for_selector", None)
     if callable(wait_for):
-        for selector in _DESCRIPTION_SELECTORS:
+        for selector in _DESCRIPTION_WAIT_SELECTORS:
             remaining_ms = int(max(400, (deadline - time.monotonic()) * 1000))
             if remaining_ms <= 0:
                 break
@@ -164,44 +268,7 @@ def _read_description_via_evaluate_bundle(page: Any) -> str:
         return ""
     selectors = list(_DESCRIPTION_SELECTORS)
     try:
-        text = evaluate(
-            """(selectors) => {
-                for (const sel of selectors) {
-                    const node = document.querySelector(sel);
-                    if (node && node.innerText && node.innerText.trim()) {
-                        return node.innerText.trim();
-                    }
-                }
-                const scripts = document.querySelectorAll(
-                    'script[type="application/ld+json"]'
-                );
-                for (const script of scripts) {
-                    try {
-                        const data = JSON.parse(script.textContent || '');
-                        const queue = [data];
-                        while (queue.length) {
-                            const item = queue.shift();
-                            if (Array.isArray(item)) {
-                                queue.push(...item);
-                                continue;
-                            }
-                            if (item && typeof item === 'object') {
-                                if (item['@type'] === 'JobPosting'
-                                    && typeof item.description === 'string'
-                                    && item.description.trim()) {
-                                    return item.description.trim();
-                                }
-                                queue.push(...Object.values(item));
-                            }
-                        }
-                    } catch (e) {
-                        continue;
-                    }
-                }
-                return '';
-            }""",
-            selectors,
-        )
+        text = evaluate(_EVALUATE_READ_DESCRIPTION, selectors)
     except Exception:
         return ""
     return text.strip() if isinstance(text, str) else ""
@@ -210,16 +277,16 @@ def _read_description_via_evaluate_bundle(page: Any) -> str:
 def read_description_from_page(page: Any) -> str:
     """Lee el texto visible de la descripción desde el DOM en vivo."""
     bundled = _read_description_via_evaluate_bundle(page)
-    if bundled:
+    if len(bundled) >= _MIN_DOM_DESCRIPTION_CHARS:
         return bundled
     for selector in _DESCRIPTION_SELECTORS:
         text = _visible_text(page, selector)
-        if text:
+        if len(text) >= _MIN_DOM_DESCRIPTION_CHARS:
             return text
         text = _text_via_evaluate(page, selector)
-        if text:
+        if len(text) >= _MIN_DOM_DESCRIPTION_CHARS:
             return text
-    return ""
+    return bundled
 
 
 def read_job_header_from_page(page: Any) -> dict[str, str]:
