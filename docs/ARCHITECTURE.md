@@ -73,7 +73,7 @@ Errores de escritura del registro (`RunPersistenceError`) no se ocultan. Fallo a
 
 En modo LinkedIn, `composition` llama a `ensure_run_not_blocked` **antes** de `ChromeSession.start()`. No hay headless ni flags de evasión. Las pausas las calcula `domain/human_pacer.py`; el `sleep` real está en `infrastructure/browser/sleep.py`.
 
-El adaptador `linkedin_offer_source` valida URLs de ficha. El parser `offer_page_parse.py` documenta atributos `data-*` esperados; **no está validado** contra el DOM en vivo de LinkedIn (solo fixtures en `tests/fixtures/linkedin`).
+El adaptador `linkedin_offer_source` valida URLs de ficha. En modo **interactivo** (por defecto) abre Jobs, escribe palabras clave y ubicación en el buscador, aplica filtros vía URL y explora el listado con scroll y pausas de ~30 s (`search_browse_step_delay`, mínimo dos pasos por búsqueda). `linkedin_live_parse.py` extrae ids desde el HTML vivo; `offer_page_parse.py` conserva los atributos `data-*` de fixtures. La compatibilidad con el DOM real puede variar cuando LinkedIn cambie el HTML.
 
 ## Puntuación y explicación
 

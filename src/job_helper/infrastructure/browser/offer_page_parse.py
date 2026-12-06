@@ -149,3 +149,19 @@ def parse_job_detail(html: str, *, fallback: JobOffer) -> JobOffer:
             "location": detail.location or fallback.location,
         }
     )
+
+
+def parse_job_detail_merged(html: str, *, fallback: JobOffer) -> JobOffer:
+    """Fixture data-* primero; si falla, descripción desde HTML de LinkedIn en vivo."""
+    try:
+        return parse_job_detail(html, fallback=fallback)
+    except BrowserSessionError:
+        pass
+    from job_helper.infrastructure.browser.linkedin_live_parse import (
+        extract_live_job_description,
+    )
+
+    description = extract_live_job_description(html)
+    if not description.strip():
+        raise BrowserSessionError(message="La ficha de la oferta no tiene descripción.")
+    return fallback.model_copy(update={"description": description})

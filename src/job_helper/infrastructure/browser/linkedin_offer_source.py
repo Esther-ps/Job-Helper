@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from enum import StrEnum
 
 from job_helper.application.browser_session import BrowserSessionError
 from job_helper.application.offer_source import OfferSource
@@ -14,16 +15,25 @@ from job_helper.domain.human_pacer import (
     startup_delay,
 )
 from job_helper.domain.job_offer import JobOffer
-from job_helper.domain.search_url import build_linkedin_search_url
 from job_helper.infrastructure.browser.linkedin_job_url import (
     assert_job_view_url_matches_card,
 )
+from job_helper.infrastructure.browser.linkedin_live_parse import (
+    parse_search_cards_merged,
+)
+from job_helper.infrastructure.browser.linkedin_search_interaction import (
+    perform_interactive_jobs_search,
+)
 from job_helper.infrastructure.browser.offer_page_parse import (
-    parse_job_detail,
-    parse_search_cards,
+    parse_job_detail_merged,
 )
 from job_helper.infrastructure.browser.page_driver import PageDriver
 from job_helper.infrastructure.browser.sleep import sleep
+
+
+class LinkedInSearchMode(StrEnum):
+    INTERACTIVE = "interactive"
+    URL = "url"
 
 
 class LinkedInOfferSource:
@@ -38,6 +48,7 @@ class LinkedInOfferSource:
         reading: Callable[[str], float] = reading_delay,
         on_startup: Callable[[], float] = startup_delay,
         sleeper: Callable[[float], None] = sleep,
+        search_mode: LinkedInSearchMode | str = LinkedInSearchMode.INTERACTIVE,
     ) -> None:
         self._driver = driver
         self._brake = brake
@@ -46,14 +57,30 @@ class LinkedInOfferSource:
         self._on_startup = on_startup
         self._sleep = sleeper
         self._first_navigation = True
+        self._search_mode = (
+            search_mode
+            if isinstance(search_mode, LinkedInSearchMode)
+            else LinkedInSearchMode(search_mode)
+        )
 
     def list_cards(self, search: SearchCriteria) -> tuple[JobOffer, ...]:
-        url = build_linkedin_search_url(search)
         if self._first_navigation:
             self._sleep(self._on_startup())
             self._first_navigation = False
-        self._driver.visit(url, brake=self._brake, pause=self._between_steps)
-        parsed = parse_search_cards(self._driver.html())
+        if self._search_mode is LinkedInSearchMode.INTERACTIVE:
+            perform_interactive_jobs_search(
+                self._driver.raw_page(),
+                search,
+                brake=self._brake,
+                sleeper=self._sleep,
+                observe=lambda: self._driver.observe_current(brake=self._brake),
+            )
+        else:
+            from job_helper.domain.search_url import build_linkedin_search_url
+
+            url = build_linkedin_search_url(search)
+            self._driver.visit(url, brake=self._brake, pause=self._between_steps)
+        parsed = parse_search_cards_merged(self._driver.html())
         if parsed.status == "unrecognized":
             raise BrowserSessionError(
                 message="La página de búsqueda no es reconocible."
@@ -70,7 +97,7 @@ class LinkedInOfferSource:
             linkedin_id=card.linkedin_id,
         )
         html = self._driver.html()
-        detail = parse_job_detail(html, fallback=card)
+        detail = parse_job_detail_merged(html, fallback=card)
         self._sleep(self._reading(detail.description))
         return detail
 
@@ -80,6 +107,12 @@ def build_linkedin_offer_source(
     new_page: Callable[[], object],
     brake: RunBrake,
     sleeper: Callable[[float], None] = sleep,
+    search_mode: LinkedInSearchMode | str = LinkedInSearchMode.INTERACTIVE,
 ) -> OfferSource:
     driver = PageDriver(new_page, sleeper=sleeper)
-    return LinkedInOfferSource(driver=driver, brake=brake, sleeper=sleeper)
+    return LinkedInOfferSource(
+        driver=driver,
+        brake=brake,
+        sleeper=sleeper,
+        search_mode=search_mode,
+    )

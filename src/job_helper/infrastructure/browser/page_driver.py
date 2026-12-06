@@ -92,3 +92,23 @@ class PageDriver:
             raise BrowserSessionError(
                 message="No se pudo leer el contenido de la página.",
             ) from cause
+
+    def raw_page(self) -> Any:
+        """Página Playwright subyacente (solo adaptadores de infraestructura)."""
+        return self._ensure_page()
+
+    def observe_current(self, *, brake: RunBrake) -> None:
+        """Registra la URL y el título actuales en el freno."""
+        page = self._ensure_page()
+        current_url = str(getattr(page, "url", ""))
+        title_attr = getattr(page, "title", None)
+        if callable(title_attr):
+            try:
+                title = title_attr()
+            except Exception as cause:
+                raise BrowserSessionError(
+                    message="No se pudo leer el título de la página.",
+                ) from cause
+        else:
+            title = ""
+        brake.observe(url=current_url, title=title)

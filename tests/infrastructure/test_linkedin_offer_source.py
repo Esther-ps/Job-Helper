@@ -26,7 +26,10 @@ from job_helper.domain.criteria import (
 from job_helper.domain.human_pacer import between_steps_delay
 from job_helper.domain.job_offer import WorkModality
 from job_helper.domain.risk_signal import RiskSignal
-from job_helper.infrastructure.browser.linkedin_offer_source import LinkedInOfferSource
+from job_helper.infrastructure.browser.linkedin_offer_source import (
+    LinkedInOfferSource,
+    LinkedInSearchMode,
+)
 from job_helper.infrastructure.browser.page_driver import PageDriver
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "linkedin"
@@ -167,6 +170,7 @@ def _source(
         reading=reading,
         on_startup=lambda: 0.0,
         sleeper=lambda _: None,
+        search_mode=LinkedInSearchMode.URL,
     )
 
 
@@ -245,6 +249,7 @@ def test_navigation_failure_becomes_browser_session_error() -> None:
         brake=brake,
         on_startup=lambda: 0.0,
         sleeper=lambda _: None,
+        search_mode=LinkedInSearchMode.URL,
     )
     with pytest.raises(BrowserSessionError) as exc_info:
         source.list_cards(_search())
@@ -267,6 +272,7 @@ def test_new_page_failure_becomes_browser_session_error() -> None:
         brake=brake,
         on_startup=lambda: 0.0,
         sleeper=lambda _: None,
+        search_mode=LinkedInSearchMode.URL,
     )
     with pytest.raises(BrowserSessionError) as exc_info:
         source.list_cards(_search())
@@ -285,6 +291,7 @@ def test_risk_signal_propagates_and_is_logged() -> None:
         brake=brake,
         on_startup=lambda: 0.0,
         sleeper=lambda _: None,
+        search_mode=LinkedInSearchMode.URL,
     )
     with pytest.raises(RiskDetectedError) as exc_info:
         source.list_cards(_search())
@@ -318,6 +325,7 @@ def test_inactive_brake_prevents_navigation(finished: bool) -> None:
         brake=brake,
         on_startup=lambda: 0.0,
         sleeper=lambda _: None,
+        search_mode=LinkedInSearchMode.URL,
     )
     with pytest.raises(RuntimeError):
         source.list_cards(_search())
@@ -391,6 +399,7 @@ def test_failed_navigation_does_not_record_visit() -> None:
         brake=brake,
         on_startup=lambda: 0.0,
         sleeper=lambda _: None,
+        search_mode=LinkedInSearchMode.URL,
     )
     with pytest.raises(BrowserSessionError):
         source.list_cards(_search())
