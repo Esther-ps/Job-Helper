@@ -8,6 +8,7 @@ from contextlib import AbstractContextManager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from job_helper.application.collection_skip import CollectionSkipPlan
 from job_helper.application.offer_score_store import OfferScoreRecord
 from job_helper.application.recovery_snapshot import (
     RECOVERY_KEEP,
@@ -189,7 +190,7 @@ class SqliteOfferScoreStore:
             )
             conn.commit()
 
-    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]:
+    def collection_skip_plan(self, *, criteria_fingerprint: str) -> CollectionSkipPlan:
         with self._connection() as conn:
             rows = conn.execute(
                 """
@@ -197,17 +198,21 @@ class SqliteOfferScoreStore:
                 FROM offer_scores
                 """
             ).fetchall()
-        skip: set[str] = set()
+        scored: set[str] = set()
+        excluded: set[str] = set()
         for linkedin_id, status, fingerprint in rows:
             if status in _SCORED_STATUSES:
-                skip.add(linkedin_id)
+                scored.add(linkedin_id)
                 continue
             if (
                 status == OfferScoreStatus.EXCLUDED.value
                 and fingerprint == criteria_fingerprint
             ):
-                skip.add(linkedin_id)
-        return frozenset(skip)
+                excluded.add(linkedin_id)
+        return CollectionSkipPlan(
+            scored=frozenset(scored),
+            excluded=frozenset(excluded),
+        )
 
     def seen_ids(self) -> frozenset[str]:
         with self._connection() as conn:
@@ -309,7 +314,28 @@ class SqliteOfferScoreStore:
         _ensure_explanation_status_column(conn)
         _ensure_explanation_fields_column(conn)
         _migrate_legacy_explanation_status(conn)
+        _migrate_detail_failures_marked_as_excluded(conn)
         conn.commit()
+
+
+def _migrate_detail_failures_marked_as_excluded(conn: sqlite3.Connection) -> None:
+    """Fichas ilegibles mal guardadas como excluded bloqueaban la recogida."""
+    conn.execute(
+        """
+        UPDATE offer_scores
+        SET status = ?
+        WHERE status = ?
+          AND score = 0
+          AND dimension_scores = '{}'
+          AND explanation = ''
+          AND strengths = '[]'
+          AND unmet_requirements = '[]'
+        """,
+        (
+            OfferScoreStatus.DETAIL_UNREADABLE.value,
+            OfferScoreStatus.EXCLUDED.value,
+        ),
+    )
 
 
 def _row_to_record(linkedin_id: str, row: tuple[object, ...]) -> OfferScoreRecord:

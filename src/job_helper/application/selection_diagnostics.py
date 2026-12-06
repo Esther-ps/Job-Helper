@@ -20,7 +20,8 @@ class DetailDiscardEntry:
 @dataclass(frozen=True, slots=True)
 class CollectionDiagnostics:
     cards_identified: int
-    skipped_already_processed: int
+    skipped_already_scored: int
+    skipped_excluded_criteria: int
     excluded_on_card: int
     incomplete_detail: int
     excluded_after_enrich: int
@@ -47,7 +48,8 @@ class SelectionDiagnostics:
 @dataclass
 class CollectionDiagnosticsBuilder:
     identified_ids: set[str] = field(default_factory=set)
-    skipped_already_processed: int = 0
+    skipped_already_scored: int = 0
+    skipped_excluded_criteria: int = 0
     excluded_on_card: int = 0
     incomplete_detail: int = 0
     excluded_after_enrich: int = 0
@@ -67,7 +69,8 @@ class CollectionDiagnosticsBuilder:
     def build(self) -> CollectionDiagnostics:
         return CollectionDiagnostics(
             cards_identified=len(self.identified_ids),
-            skipped_already_processed=self.skipped_already_processed,
+            skipped_already_scored=self.skipped_already_scored,
+            skipped_excluded_criteria=self.skipped_excluded_criteria,
             excluded_on_card=self.excluded_on_card,
             incomplete_detail=self.incomplete_detail,
             excluded_after_enrich=self.excluded_after_enrich,
@@ -77,7 +80,7 @@ class CollectionDiagnosticsBuilder:
 
 
 def empty_collection_diagnostics() -> CollectionDiagnostics:
-    return CollectionDiagnostics(0, 0, 0, 0, 0, 0)
+    return CollectionDiagnostics(0, 0, 0, 0, 0, 0, 0)
 
 
 def empty_scoring_diagnostics() -> ScoringDiagnostics:
@@ -141,9 +144,11 @@ def resolve_empty_message(
 
     if collection.collected == 0:
         fragments: list[str] = []
-        if collection.skipped_already_processed:
+        if collection.skipped_already_scored:
+            fragments.append(f"{collection.skipped_already_scored} ya puntuadas antes")
+        if collection.skipped_excluded_criteria:
             fragments.append(
-                f"{collection.skipped_already_processed} ya procesadas antes"
+                f"{collection.skipped_excluded_criteria} excluidas por criterios"
             )
         excluded = collection.excluded_on_card + collection.excluded_after_enrich
         if excluded:

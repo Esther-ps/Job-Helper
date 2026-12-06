@@ -200,12 +200,18 @@ class FakeOfferScoreStore:
             criteria_fingerprint=criteria_fingerprint,
         )
 
-    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]:
-        skip = set(self.seen_ids())
-        for linkedin_id, fingerprint in self._exclusions.items():
-            if fingerprint == criteria_fingerprint:
-                skip.add(linkedin_id)
-        return frozenset(skip)
+    def collection_skip_plan(self, *, criteria_fingerprint: str):
+        from job_helper.application.collection_skip import CollectionSkipPlan
+
+        excluded = {
+            linkedin_id
+            for linkedin_id, fingerprint in self._exclusions.items()
+            if fingerprint == criteria_fingerprint
+        }
+        return CollectionSkipPlan(
+            scored=self.seen_ids(),
+            excluded=frozenset(excluded),
+        )
 
     def put_all(self, fits: tuple, *, recovery=None) -> None:
         del recovery

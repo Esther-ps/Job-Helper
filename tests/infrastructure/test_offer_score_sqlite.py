@@ -205,6 +205,37 @@ def test_store_does_not_write_description(tmp_path: Path) -> None:
     assert _CONTACT_SNIPPET not in blob
 
 
+def test_legacy_empty_excluded_migrates_to_detail_unreadable(tmp_path: Path) -> None:
+    db = tmp_path / "offer-scores.sqlite"
+    store = SqliteOfferScoreStore(db)
+    store.record_exclusion("job-legacy", criteria_fingerprint="fp-test")
+    record = store.get("job-legacy")
+    assert record is not None
+    assert record.status is OfferScoreStatus.EXCLUDED
+
+    reopened = SqliteOfferScoreStore(db)
+    migrated = reopened.get("job-legacy")
+    assert migrated is not None
+    assert migrated.status is OfferScoreStatus.DETAIL_UNREADABLE
+    plan = reopened.collection_skip_plan(criteria_fingerprint="fp-test")
+    assert "job-legacy" not in plan.all_ids()
+
+
+def test_collection_skip_plan_keeps_scored_and_criteria_excluded(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "offer-scores.sqlite"
+    store = SqliteOfferScoreStore(db)
+    store.put(_fit(_offer("seen-job"), score=80))
+    store.record_exclusion("criteria-job", criteria_fingerprint="fp-a")
+    store.record_exclusion("other-fp", criteria_fingerprint="fp-b")
+
+    plan = store.collection_skip_plan(criteria_fingerprint="fp-a")
+    assert plan.scored == frozenset({"seen-job"})
+    assert plan.excluded == frozenset({"criteria-job"})
+    assert "other-fp" not in plan.all_ids()
+
+
 def test_sqlite_memory_store_keeps_connection_until_released() -> None:
     store = SqliteOfferScoreStore(":memory:")
     offer = _offer("memory-live")

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from job_helper.application.browser_session import BrowserSessionError
+from job_helper.application.collection_skip import CollectionSkipPlan
 from job_helper.application.offer_source import OfferSource
 from job_helper.application.run_brake import RunBrake
 from job_helper.application.selection_diagnostics import (
@@ -113,7 +114,7 @@ def collect_offers(
     *,
     criteria: Criteria,
     budget: VolumeBudget,
-    skip_ids: frozenset[str],
+    skip_plan: CollectionSkipPlan,
     source: OfferSource,
     brake: RunBrake,
     record_exclusion: Callable[[str], None] | None = None,
@@ -124,6 +125,7 @@ def collect_offers(
     assert brake is not None  # el llamador inicia el freno antes de navegar
 
     collected: list[JobOffer] = []
+    skip_ids = skip_plan.all_ids()
     known_ids = set(skip_ids)
     initial_budget = budget
     stats = CollectionDiagnosticsBuilder()
@@ -149,8 +151,10 @@ def collect_offers(
 
         for card in deduplicate_offers(cards):
             if card.linkedin_id in known_ids:
-                if card.linkedin_id in skip_ids:
-                    stats.skipped_already_processed += 1
+                if card.linkedin_id in skip_plan.scored:
+                    stats.skipped_already_scored += 1
+                elif card.linkedin_id in skip_plan.excluded:
+                    stats.skipped_excluded_criteria += 1
                 continue
 
             if find_exclusion(card, criteria) is not None:
@@ -184,8 +188,6 @@ def collect_offers(
                     exc.discard_reason or JobDetailDiscardReason.EXTRACTION_FAILED.value
                 )
                 stats.note_incomplete_detail(card.linkedin_id, reason=reason)
-                if record_exclusion is not None:
-                    record_exclusion(card.linkedin_id)
                 continue
             if enriched.linkedin_id != card.linkedin_id:
                 raise BrowserSessionError(
@@ -208,8 +210,6 @@ def collect_offers(
                     enriched.linkedin_id,
                     reason=JobDetailDiscardReason.NO_DESCRIPTION.value,
                 )
-                if record_exclusion is not None:
-                    record_exclusion(enriched.linkedin_id)
                 known_ids.add(enriched.linkedin_id)
                 continue
 

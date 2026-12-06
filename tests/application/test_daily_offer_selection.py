@@ -153,12 +153,18 @@ class FakeOfferScoreStore:
     def seen_ids(self) -> frozenset[str]:
         return frozenset(self._records)
 
-    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]:
-        skip = set(self._records)
-        for linkedin_id, fingerprint in self._exclusions.items():
-            if fingerprint == criteria_fingerprint:
-                skip.add(linkedin_id)
-        return frozenset(skip)
+    def collection_skip_plan(self, *, criteria_fingerprint: str):
+        from job_helper.application.collection_skip import CollectionSkipPlan
+
+        excluded = {
+            linkedin_id
+            for linkedin_id, fingerprint in self._exclusions.items()
+            if fingerprint == criteria_fingerprint
+        }
+        return CollectionSkipPlan(
+            scored=frozenset(self._records),
+            excluded=frozenset(excluded),
+        )
 
     def record_exclusion(
         self,
@@ -200,7 +206,7 @@ class FakeOfferScoreStore:
 
 
 class FailingReadStore:
-    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]:
+    def collection_skip_plan(self, *, criteria_fingerprint: str):
         del criteria_fingerprint
         raise OSError("disk")
 

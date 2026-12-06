@@ -258,7 +258,11 @@ def _render_diagnostics_block(
     rows = [
         ("Motivo resumido", headline),
         ("Ofertas identificadas", str(collection.cards_identified)),
-        ("Ya procesadas antes", str(collection.skipped_already_processed)),
+        ("Ya puntuadas antes", str(collection.skipped_already_scored)),
+        (
+            "Excluidas por criterios (historial)",
+            str(collection.skipped_excluded_criteria),
+        ),
         (
             "Descartadas por exclusiones",
             str(collection.excluded_on_card + collection.excluded_after_enrich),

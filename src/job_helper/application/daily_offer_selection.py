@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from job_helper.application.collection_skip import CollectionSkipPlan
 from job_helper.application.daily_selection_recovery import (
     build_recovery_snapshot,
     mirror_recovery_json_from_store,
@@ -137,7 +138,7 @@ def run_daily_offer_selection(
     try:
         try:
             criteria_fingerprint = exclusion_criteria_fingerprint(criteria)
-            skip_ids = score_store.collection_skip_ids(
+            skip_plan = score_store.collection_skip_plan(
                 criteria_fingerprint=criteria_fingerprint,
             )
         except DomainError:
@@ -157,7 +158,7 @@ def run_daily_offer_selection(
         offers, quota_partial, collection_diagnostics = _collect_with_quota_recovery(
             criteria=criteria,
             budget=VolumeBudget(limits=criteria.limits),
-            skip_ids=skip_ids,
+            skip_plan=skip_plan,
             source=source,
             brake=brake,
             record_exclusion=record_exclusion,
@@ -234,7 +235,7 @@ def _collect_with_quota_recovery(
     *,
     criteria: Criteria,
     budget: VolumeBudget,
-    skip_ids: frozenset[str],
+    skip_plan: CollectionSkipPlan,
     source: OfferSource,
     brake: RunBrake,
     record_exclusion: Callable[[str], None] | None,
@@ -245,7 +246,7 @@ def _collect_with_quota_recovery(
         outcome = collect_offers(
             criteria=criteria,
             budget=budget,
-            skip_ids=skip_ids,
+            skip_plan=skip_plan,
             source=source,
             brake=brake,
             record_exclusion=record_exclusion,

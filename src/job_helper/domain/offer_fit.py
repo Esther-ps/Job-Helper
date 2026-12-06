@@ -17,6 +17,7 @@ class OfferScoreStatus(StrEnum):
     SEEN = "seen"
     DISCARDED = "discarded"
     EXCLUDED = "excluded"
+    DETAIL_UNREADABLE = "detail_unreadable"
 
 
 class ExplanationStatus(StrEnum):

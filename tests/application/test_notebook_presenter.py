@@ -123,6 +123,7 @@ def test_render_selection_lists_detail_discard_reasons() -> None:
                 2,
                 0,
                 0,
+                0,
                 2,
                 0,
                 0,
@@ -154,7 +155,7 @@ def test_render_selection_includes_diagnostics_table() -> None:
         offers=(),
         empty_message="Se identificaron 4 ofertas, pero no se recogió ninguna.",
         diagnostics=SelectionDiagnostics(
-            collection=CollectionDiagnostics(4, 1, 2, 1, 0, 0),
+            collection=CollectionDiagnostics(4, 1, 0, 2, 1, 0, 0),
             scoring=ScoringDiagnostics(0, None, None, None, 0, 0),
         ),
     )

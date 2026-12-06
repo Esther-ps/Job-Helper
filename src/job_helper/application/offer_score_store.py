@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
+from job_helper.application.collection_skip import CollectionSkipPlan
 from job_helper.application.recovery_snapshot import (
     RECOVERY_KEEP,
     RecoveryKeep,
@@ -56,6 +57,8 @@ class OfferScoreStore(Protocol):
         criteria_fingerprint: str,
     ) -> None: ...
 
-    def collection_skip_ids(self, *, criteria_fingerprint: str) -> frozenset[str]: ...
+    def collection_skip_plan(
+        self, *, criteria_fingerprint: str
+    ) -> CollectionSkipPlan: ...
 
     def seen_ids(self) -> frozenset[str]: ...
