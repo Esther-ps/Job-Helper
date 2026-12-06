@@ -14,6 +14,7 @@ from job_helper.domain.human_pacer import (
 
 _DESCRIPTION_SELECTORS = (
     ".show-more-less-html__markup",
+    ".jobs-description-content__text--stretch",
     ".jobs-description-content__text",
     ".jobs-description__content",
     ".jobs-box__html-content",
@@ -157,8 +158,60 @@ def _text_via_evaluate(page: Any, selector: str) -> str:
     return text.strip() if isinstance(text, str) else ""
 
 
+def _read_description_via_evaluate_bundle(page: Any) -> str:
+    evaluate = getattr(page, "evaluate", None)
+    if not callable(evaluate):
+        return ""
+    selectors = list(_DESCRIPTION_SELECTORS)
+    try:
+        text = evaluate(
+            """(selectors) => {
+                for (const sel of selectors) {
+                    const node = document.querySelector(sel);
+                    if (node && node.innerText && node.innerText.trim()) {
+                        return node.innerText.trim();
+                    }
+                }
+                const scripts = document.querySelectorAll(
+                    'script[type="application/ld+json"]'
+                );
+                for (const script of scripts) {
+                    try {
+                        const data = JSON.parse(script.textContent || '');
+                        const queue = [data];
+                        while (queue.length) {
+                            const item = queue.shift();
+                            if (Array.isArray(item)) {
+                                queue.push(...item);
+                                continue;
+                            }
+                            if (item && typeof item === 'object') {
+                                if (item['@type'] === 'JobPosting'
+                                    && typeof item.description === 'string'
+                                    && item.description.trim()) {
+                                    return item.description.trim();
+                                }
+                                queue.push(...Object.values(item));
+                            }
+                        }
+                    } catch (e) {
+                        continue;
+                    }
+                }
+                return '';
+            }""",
+            selectors,
+        )
+    except Exception:
+        return ""
+    return text.strip() if isinstance(text, str) else ""
+
+
 def read_description_from_page(page: Any) -> str:
     """Lee el texto visible de la descripción desde el DOM en vivo."""
+    bundled = _read_description_via_evaluate_bundle(page)
+    if bundled:
+        return bundled
     for selector in _DESCRIPTION_SELECTORS:
         text = _visible_text(page, selector)
         if text:

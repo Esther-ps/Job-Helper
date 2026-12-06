@@ -5,6 +5,9 @@ from __future__ import annotations
 import re
 
 from job_helper.domain.job_detail_discard import JobDetailDiscardReason
+from job_helper.infrastructure.browser.linkedin_live_parse import (
+    extract_live_job_description,
+)
 
 _JOB_ID_IN_URL = re.compile(r"/jobs/view/(?P<id>[0-9]+)", re.IGNORECASE)
 
@@ -17,6 +20,17 @@ _CONTENT_UNAVAILABLE_MARKERS = (
     "oferta de empleo ha sido eliminada",
     "page not found",
     "página no encontrada",
+)
+
+_ACCESS_RESTRICTED_MARKERS = (
+    "sign in to view this job",
+    "inicia sesión para ver esta oferta",
+    "inicia sesion para ver esta oferta",
+    "join linkedin to view",
+    "únete a linkedin para ver",
+    "authwall",
+    "guest-job-cta",
+    "join now to see job details",
 )
 
 _NO_DESCRIPTION_MARKERS = (
@@ -40,6 +54,10 @@ def expected_job_id_in_url(url: str, *, linkedin_id: str) -> bool:
     return match.group("id") == linkedin_id
 
 
+def _job_shell_present(html_lower: str) -> bool:
+    return any(marker in html_lower for marker in _JOB_SHELL_MARKERS)
+
+
 def classify_empty_job_detail(
     html: str,
     *,
@@ -50,10 +68,14 @@ def classify_empty_job_detail(
     lowered = html.lower()
     if not expected_job_id_in_url(url, linkedin_id=linkedin_id):
         return JobDetailDiscardReason.NAVIGATION_MISMATCH
+    if any(marker in lowered for marker in _ACCESS_RESTRICTED_MARKERS):
+        return JobDetailDiscardReason.ACCESS_RESTRICTED
     if any(marker in lowered for marker in _CONTENT_UNAVAILABLE_MARKERS):
         return JobDetailDiscardReason.CONTENT_UNAVAILABLE
     if any(marker in lowered for marker in _NO_DESCRIPTION_MARKERS):
         return JobDetailDiscardReason.NO_DESCRIPTION
-    if linkedin_id not in html and not any(m in lowered for m in _JOB_SHELL_MARKERS):
+    if linkedin_id not in html and not _job_shell_present(lowered):
         return JobDetailDiscardReason.NOT_FOUND
+    if _job_shell_present(lowered) and not extract_live_job_description(html).strip():
+        return JobDetailDiscardReason.NO_DESCRIPTION
     return JobDetailDiscardReason.EXTRACTION_FAILED

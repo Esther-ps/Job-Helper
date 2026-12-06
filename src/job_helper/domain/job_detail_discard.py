@@ -11,6 +11,7 @@ class JobDetailDiscardReason(StrEnum):
     EXTRACTION_FAILED = "extraction_failed"
     NO_DESCRIPTION = "no_description"
     CONTENT_UNAVAILABLE = "content_unavailable"
+    ACCESS_RESTRICTED = "access_restricted"
     NOT_FOUND = "not_found"
     NAVIGATION_MISMATCH = "navigation_mismatch"
 
@@ -24,6 +25,9 @@ _DISCARD_LABELS: dict[JobDetailDiscardReason, str] = {
     ),
     JobDetailDiscardReason.CONTENT_UNAVAILABLE: (
         "Contenido no disponible (oferta cerrada o retirada)"
+    ),
+    JobDetailDiscardReason.ACCESS_RESTRICTED: (
+        "Acceso restringido (la ficha requiere sesión o permisos del portal)"
     ),
     JobDetailDiscardReason.NOT_FOUND: ("Ficha no encontrada en el HTML devuelto"),
     JobDetailDiscardReason.NAVIGATION_MISMATCH: (

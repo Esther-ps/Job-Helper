@@ -24,11 +24,21 @@ def test_classify_unavailable_job_posting() -> None:
     assert reason is JobDetailDiscardReason.CONTENT_UNAVAILABLE
 
 
-def test_classify_extraction_failed_when_shell_present() -> None:
-    html = (_FIXTURES / "markup-description.html").read_text(encoding="utf-8")
+def test_classify_no_description_when_shell_is_empty() -> None:
+    html = (_FIXTURES / "empty-markup-shell.html").read_text(encoding="utf-8")
     reason = classify_empty_job_detail(
         html,
-        url="https://www.linkedin.com/jobs/view/5678",
-        linkedin_id="5678",
+        url="https://www.linkedin.com/jobs/view/8000",
+        linkedin_id="8000",
     )
-    assert reason is JobDetailDiscardReason.EXTRACTION_FAILED
+    assert reason is JobDetailDiscardReason.NO_DESCRIPTION
+
+
+def test_classify_access_restricted_authwall() -> None:
+    html = (_FIXTURES / "authwall-job.html").read_text(encoding="utf-8")
+    reason = classify_empty_job_detail(
+        html,
+        url="https://www.linkedin.com/jobs/view/9000",
+        linkedin_id="9000",
+    )
+    assert reason is JobDetailDiscardReason.ACCESS_RESTRICTED

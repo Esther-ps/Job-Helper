@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from html.parser import HTMLParser
 
@@ -21,6 +22,19 @@ _JOB_VIEW_PATH = re.compile(r"/jobs/view/(?P<id>[0-9]+)", re.IGNORECASE)
 _DATA_JOB_ID = re.compile(r'data-job-id="(?P<id>[0-9]+)"', re.IGNORECASE)
 _URN_JOB_POSTING = re.compile(r"urn:li:jobPosting:(?P<id>[0-9]+)", re.IGNORECASE)
 _EMPTY_MARKERS = ("no hay resultados", "no results found")
+
+_DESCRIPTION_JSON_PATTERNS = (
+    r'"description"\s*:\s*\{\s*"text"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
+    r'"description"\s*:\s*\{\s*"localized"\s*:\s*\{\s*"text"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
+    r'"jobDescription"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
+    r'"description_text"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
+    r'"description"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
+)
+
+_LD_JSON_SCRIPT = re.compile(
+    r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(?P<body>.*?)</script>',
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 def _collect_job_ids(html: str) -> tuple[str, ...]:
@@ -84,6 +98,7 @@ _DESCRIPTION_CAPTURE_CLASSES = frozenset(
         "jobs-description__content",
         "show-more-less-html__markup",
         "jobs-description-content__text",
+        "jobs-description-content__text--stretch",
         "jobs-box__html-content",
     }
 )
@@ -93,6 +108,7 @@ class _DescriptionParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self._capture_depth = 0
+        self._capture_opens: list[bool] = []
         self._chunks: list[str] = []
 
     def _classes(self, attrs: list[tuple[str, str | None]]) -> frozenset[str]:
@@ -103,12 +119,16 @@ class _DescriptionParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         del tag
-        if self._classes(attrs) & _DESCRIPTION_CAPTURE_CLASSES:
+        opens_capture = bool(self._classes(attrs) & _DESCRIPTION_CAPTURE_CLASSES)
+        self._capture_opens.append(opens_capture)
+        if opens_capture:
             self._capture_depth += 1
 
     def handle_endtag(self, tag: str) -> None:
         del tag
-        if self._capture_depth:
+        if not self._capture_opens:
+            return
+        if self._capture_opens.pop() and self._capture_depth > 0:
             self._capture_depth -= 1
 
     def handle_data(self, data: str) -> None:
@@ -119,23 +139,87 @@ class _DescriptionParser(HTMLParser):
         return "\n".join(self._chunks).strip()
 
 
+def _unescape_embedded_json_string(raw: str) -> str:
+    try:
+        return json.loads(f'"{raw}"')
+    except json.JSONDecodeError:
+        return bytes(raw, "utf-8").decode("unicode_escape")
+
+
+def _description_from_json_ld(html: str) -> str:
+    for match in _LD_JSON_SCRIPT.finditer(html):
+        try:
+            payload = json.loads(match.group("body"))
+        except json.JSONDecodeError:
+            continue
+        text = _job_posting_description_from_ld(payload)
+        if text.strip():
+            return text.strip()
+    return ""
+
+
+def _job_posting_description_from_ld(payload: object) -> str:
+    if isinstance(payload, list):
+        for item in payload:
+            text = _job_posting_description_from_ld(item)
+            if text:
+                return text
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    at_type = payload.get("@type")
+    if at_type == "JobPosting":
+        description = payload.get("description")
+        if isinstance(description, str):
+            return _strip_html_tags(description)
+    for value in payload.values():
+        if isinstance(value, (dict, list)):
+            text = _job_posting_description_from_ld(value)
+            if text:
+                return text
+    return ""
+
+
+class _StripHtmlParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self._chunks: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        if data.strip():
+            self._chunks.append(data.strip())
+
+    def text(self) -> str:
+        return "\n".join(self._chunks).strip()
+
+
+def _strip_html_tags(raw: str) -> str:
+    parser = _StripHtmlParser()
+    parser.feed(raw)
+    return parser.text()
+
+
+def _description_from_embedded_json(html: str) -> str:
+    for pattern in _DESCRIPTION_JSON_PATTERNS:
+        match = re.search(pattern, html, re.DOTALL)
+        if match is None:
+            continue
+        text = _unescape_embedded_json_string(match.group("body")).strip()
+        if text:
+            return text
+    return ""
+
+
 def extract_live_job_description(html: str) -> str:
     parser = _DescriptionParser()
     parser.feed(html)
     text = parser.text()
     if text:
         return text
-    patterns = (
-        r'"description"\s*:\s*\{\s*"text"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
-        r'"jobDescription"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
-        r'"description_text"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
-    )
-    for pattern in patterns:
-        script_match = re.search(pattern, html, re.DOTALL)
-        if script_match is None:
-            continue
-        raw = script_match.group("body")
-        text = bytes(raw, "utf-8").decode("unicode_escape").strip()
-        if text:
-            return text
+    text = _description_from_json_ld(html)
+    if text:
+        return text
+    text = _description_from_embedded_json(html)
+    if text:
+        return text
     return ""

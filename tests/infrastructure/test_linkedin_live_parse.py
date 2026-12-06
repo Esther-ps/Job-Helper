@@ -42,6 +42,56 @@ def test_extract_live_job_description_from_markup_class() -> None:
     assert "Python" in text
 
 
+def test_extract_live_job_description_from_nested_markup() -> None:
+    from pathlib import Path
+
+    html = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures"
+        / "linkedin"
+        / "live-detail"
+        / "nested-description.html"
+    ).read_text(encoding="utf-8")
+    text = extract_live_job_description(html)
+    assert "Python" in text
+    assert "APIs REST" in text
+
+
+def test_extract_live_job_description_from_embedded_voyager_json() -> None:
+    from pathlib import Path
+
+    html = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures"
+        / "linkedin"
+        / "live-detail"
+        / "voyager-json-embedded.html"
+    ).read_text(encoding="utf-8")
+    text = extract_live_job_description(html)
+    assert "Python" in text
+
+
+def test_extract_live_job_description_from_json_ld() -> None:
+    from pathlib import Path
+
+    html = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures"
+        / "linkedin"
+        / "live-detail"
+        / "json-ld-description.html"
+    ).read_text(encoding="utf-8")
+    text = extract_live_job_description(html)
+    assert "Python" in text
+    assert "SQL" in text
+
+
+def test_extract_live_job_description_decodes_unicode_json() -> None:
+    html = r'{"description":{"text":"Trabajo con caf\u00e9 y APIs."}}'
+    text = extract_live_job_description(html)
+    assert "café" in text
+
+
 def test_extract_live_job_description_from_show_more_markup_motion_div() -> None:
     html = """
     <motion.div class="show-more-less-html__markup">
