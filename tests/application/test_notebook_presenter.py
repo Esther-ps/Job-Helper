@@ -107,6 +107,21 @@ def test_groq_not_evaluated_renders_sin_evaluar() -> None:
     assert "Sin evaluar" in html_out
 
 
+def test_render_selection_shows_recovered_shortlist_banner() -> None:
+    fit = _fit()
+    result = DailySelectionResult(offers=(fit,), empty_message="")
+    summary = build_selection_summary(
+        result, fit_threshold=60, run_result="completed_empty"
+    )
+    html_out = render_selection_html(
+        result,
+        summary=summary,
+        recovered_from_history=True,
+    )
+    assert "shortlist guardada" in html_out.lower()
+    assert "jh-card" in html_out
+
+
 def test_render_selection_lists_detail_discard_reasons() -> None:
     from job_helper.application.selection_diagnostics import (
         CollectionDiagnostics,

@@ -27,6 +27,12 @@ def notebook_test_data_dir(*, project_root: Path) -> Path:
     return resolve_project_path(NOTEBOOK_TEST_DATA_REL, project_root=project_root)
 
 
+def is_notebook_prueba_data_dir(data_dir: Path, *, project_root: Path) -> bool:
+    """True si ``data_dir`` es el almacén aislado del modo prueba."""
+    expected = notebook_test_data_dir(project_root=project_root).resolve()
+    return data_dir.resolve() == expected
+
+
 def validate_notebook_sandbox_target(*, target: Path, project_root: Path) -> None:
     """Comprueba la ruta del almacén sin seguir redirecciones peligrosas."""
     root = project_root.absolute()

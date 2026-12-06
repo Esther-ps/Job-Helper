@@ -46,6 +46,7 @@ from job_helper.application.notebook_run_log import (
 from job_helper.application.notebook_sandbox import (
     NotebookSandboxBusyError,
     clear_notebook_sandbox_directory,
+    is_notebook_prueba_data_dir,
     notebook_test_data_dir,
     validate_notebook_sandbox_target,
 )
@@ -108,6 +109,7 @@ class NotebookExecutionView:
     error_message: str | None
     partial: bool
     run_result_from_current_execution: bool
+    recovered_from_history: bool = False
 
 
 @dataclass(slots=True)
@@ -242,6 +244,25 @@ class JobHelperApp:
         finally:
             if lock_held:
                 run_lock.release()
+
+    def _selection_with_recovery_fallback(
+        self,
+        result: DailySelectionResult,
+    ) -> tuple[DailySelectionResult, bool]:
+        """Si la pasada no produjo shortlist, reutiliza la guardada en SQLite."""
+        if result.has_offers:
+            return result, False
+        recovered = self.load_recovered_selection()
+        if recovered is None or not recovered.has_offers:
+            return result, False
+        return (
+            DailySelectionResult(
+                offers=recovered.offers,
+                empty_message=result.empty_message,
+                diagnostics=result.diagnostics,
+            ),
+            True,
+        )
 
     def load_recovered_selection(self) -> DailySelectionResult | None:
         score_store = self._score_store()
@@ -381,18 +402,20 @@ class JobHelperApp:
                 partial=False,
                 run_result_from_current_execution=from_current,
             )
+        display_result, recovered = self._selection_with_recovery_fallback(result)
         run_result, from_current = _notebook_run_result(
             log_path=log_path,
             execution_id=execution_id,
-            result=result,
+            result=display_result,
             execution_failed=False,
         )
         return NotebookExecutionView(
-            result=result,
+            result=display_result,
             run_result=run_result,
             error_message=None,
             partial=False,
             run_result_from_current_execution=from_current,
+            recovered_from_history=recovered,
         )
 
     def notebook_linkedin_manual_login(self) -> NotebookLinkedInManualResult:
@@ -481,6 +504,7 @@ class JobHelperApp:
             summary=summary,
             error_message=view.error_message,
             partial=view.partial,
+            recovered_from_history=view.recovered_from_history,
         )
 
     def _fit_threshold_or_default(self) -> int:
@@ -561,14 +585,22 @@ class JobHelperApp:
                 health=ComponentHealth.MISCONFIGURED,
                 detail=f"No se puede escribir en la carpeta «{data_dir}».",
             )
+        if is_notebook_prueba_data_dir(data_dir, project_root=self.project_root):
+            detail = (
+                f"Modo prueba: almacén aislado en «{data_dir}» "
+                "(independiente del modo habitual)."
+            )
+        else:
+            detail = f"Carpeta de datos operativa: «{data_dir}»."
         return ComponentStatus(
             name=name,
             health=ComponentHealth.OK,
-            detail=f"Carpeta de datos operativa: «{data_dir}».",
+            detail=detail,
         )
 
     def _check_sqlite_component(self) -> ComponentStatus:
         name = "SQLite (estado de ofertas)"
+        db_path = self.data_dir / "offer-scores.sqlite"
         try:
             self._score_store().seen_ids()
         except Exception:
@@ -580,7 +612,7 @@ class JobHelperApp:
         return ComponentStatus(
             name=name,
             health=ComponentHealth.OK,
-            detail="Almacén SQLite accesible.",
+            detail=f"Almacén SQLite accesible en «{db_path}».",
         )
 
     def _check_run_block_component(self) -> ComponentStatus:

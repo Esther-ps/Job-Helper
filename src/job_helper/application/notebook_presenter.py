@@ -175,10 +175,17 @@ def render_selection_html(
     summary: SelectionSummary,
     error_message: str | None = None,
     partial: bool = False,
+    recovered_from_history: bool = False,
 ) -> str:
     parts = [_STYLE, "<div class='jh-wrap'>"]
     if error_message:
         parts.append(f"<div class='jh-error'>{html.escape(error_message)}</div>")
+    if recovered_from_history and result.has_offers:
+        parts.append(
+            "<div class='jh-alert'>No hubo ofertas nuevas que puntuar en esta "
+            "pasada; se muestra la shortlist guardada en el almacén de este modo "
+            "(sin repetir la valoración).</div>"
+        )
     if partial and result.has_offers:
         parts.append(
             "<div class='jh-alert'>La ejecución calculó ofertas, pero no se cerró "
