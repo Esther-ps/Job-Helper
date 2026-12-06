@@ -78,7 +78,7 @@ class PlaywrightPageDouble:
         self.url = url
         if "jobs/search" in url:
             self._html = _SEARCH_HTML
-        elif url.endswith("/4321"):
+        elif "/jobs/view/" in url:
             self._html = _DETAIL_HTML
         else:
             raise RuntimeError(f"URL inesperada en doble: {url}")
@@ -355,8 +355,9 @@ def test_detail_without_description_raises() -> None:
         'data-description="APIs en Python y servicios cloud."',
         'data-description=""',
     )
-    with pytest.raises(BrowserSessionError):
+    with pytest.raises(BrowserSessionError) as exc_info:
         source.open_card(cards[0], criteria=_criteria())
+    assert exc_info.value.discard_reason is not None
 
 
 def test_detail_with_different_id_raises() -> None:
@@ -406,11 +407,32 @@ def test_failed_navigation_does_not_record_visit() -> None:
     assert log.entries == []
 
 
-def test_reading_receives_detail_description_not_html() -> None:
-    seen: list[str] = []
+def test_open_card_extracts_live_markup_without_data_attributes() -> None:
+    markup_html = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures"
+        / "linkedin"
+        / "live-detail"
+        / "markup-description.html"
+    ).read_text(encoding="utf-8")
     page = PlaywrightPageDouble()
-    source = _source(page, reading=lambda text: seen.append(text) or 0.0)
-    cards = source.list_cards(_search())
-    enriched = source.open_card(cards[0], criteria=_criteria())
-    assert seen == [enriched.description]
-    assert "data-linkedin-id" not in seen[0]
+    page.custom_html = markup_html
+    source = _source(page)
+    from job_helper.domain.job_offer import JobOffer, WorkModality
+
+    card = JobOffer(
+        linkedin_id="5678",
+        title="",
+        company="",
+        location="",
+        modality=WorkModality.UNKNOWN,
+        description="",
+        salary_annual_eur=None,
+        seniority="",
+        contract_type="",
+        sector="",
+        url="https://www.linkedin.com/jobs/view/5678",
+    )
+    enriched = source.open_card(card, criteria=_criteria())
+    assert "Python" in enriched.description
+    assert enriched.title in ("", "Analista de datos")

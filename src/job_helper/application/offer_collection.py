@@ -17,6 +17,7 @@ from job_helper.domain.criteria import Criteria
 from job_helper.domain.deduplication import deduplicate_offers
 from job_helper.domain.exclusions import find_exclusion
 from job_helper.domain.human_pacer import between_steps_delay
+from job_helper.domain.job_detail_discard import JobDetailDiscardReason
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.offer_completeness import is_scorable
 from job_helper.domain.volume_budget import VolumeBudget
@@ -75,16 +76,8 @@ def _has_search_progress(
     return budget.searches_used > initial_budget.searches_used
 
 
-_SKIPPABLE_DETAIL_MESSAGES = frozenset(
-    {
-        "La ficha de la oferta no tiene descripción.",
-        "No se encontró la ficha de la oferta.",
-    }
-)
-
-
 def _skippable_open_card_error(exc: BrowserSessionError) -> bool:
-    return exc.message in _SKIPPABLE_DETAIL_MESSAGES
+    return exc.discard_reason is not None
 
 
 def _offer_limit_recovery(
@@ -187,7 +180,10 @@ def collect_offers(
                     raise
                 budget = budget.consume_offer_opened()
                 known_ids.add(card.linkedin_id)
-                stats.incomplete_detail += 1
+                reason = (
+                    exc.discard_reason or JobDetailDiscardReason.EXTRACTION_FAILED.value
+                )
+                stats.note_incomplete_detail(card.linkedin_id, reason=reason)
                 if record_exclusion is not None:
                     record_exclusion(card.linkedin_id)
                 continue
@@ -208,7 +204,10 @@ def collect_offers(
                 continue
 
             if not is_scorable(enriched):
-                stats.incomplete_detail += 1
+                stats.note_incomplete_detail(
+                    enriched.linkedin_id,
+                    reason=JobDetailDiscardReason.NO_DESCRIPTION.value,
+                )
                 if record_exclusion is not None:
                     record_exclusion(enriched.linkedin_id)
                 known_ids.add(enriched.linkedin_id)

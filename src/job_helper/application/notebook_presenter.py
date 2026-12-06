@@ -19,9 +19,11 @@ from job_helper.application.notebook_environment import (
 )
 from job_helper.application.offer_link import safe_offer_href
 from job_helper.application.selection_diagnostics import (
+    DetailDiscardEntry,
     SelectionDiagnostics,
     outcome_headline,
 )
+from job_helper.domain.job_detail_discard import discard_reason_label
 from job_helper.domain.job_offer import WorkModality
 from job_helper.domain.offer_fit import (
     ExplanationStatus,
@@ -185,6 +187,9 @@ def render_selection_html(
         )
     parts.append(_render_summary_block(summary))
     parts.append(_render_diagnostics_block(result.diagnostics, summary.fit_threshold))
+    discards = result.diagnostics.collection.detail_discards
+    if discards:
+        parts.append(_render_detail_discards_block(discards))
     if summary.run_result == RUN_RESULT_FAILED and not result.has_offers:
         parts.append(
             "<div class='jh-error'>La búsqueda no se completó correctamente. "
@@ -279,6 +284,23 @@ def _render_diagnostics_block(
         "<h3 style='margin:0 0 0.5rem;font-size:1rem'>Diagnóstico de la pasada</h3>"
         "<table><thead><tr><th>Indicador</th><th>Valor</th></tr></thead>"
         f"<tbody>{body}</tbody></table></div>"
+    )
+
+
+def _render_detail_discards_block(discards: tuple[DetailDiscardEntry, ...]) -> str:
+    rows = "".join(
+        "<tr>"
+        f"<td>{html.escape(entry.linkedin_id)}</td>"
+        f"<td>{html.escape(discard_reason_label(entry.reason))}</td>"
+        "</tr>"
+        for entry in discards
+    )
+    return (
+        "<div class='jh-env' style='margin:1rem 0'>"
+        "<h3 style='margin:0 0 0.5rem;font-size:1rem'>Fichas descartadas "
+        "(solo id y motivo)</h3>"
+        "<table><thead><tr><th>Id oferta</th><th>Motivo</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table></div>"
     )
 
 

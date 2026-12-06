@@ -79,29 +79,36 @@ def parse_search_cards_merged(html: str) -> ParsedSearchCards:
     return ParsedSearchCards(status="unrecognized")
 
 
+_DESCRIPTION_CAPTURE_CLASSES = frozenset(
+    {
+        "jobs-description__content",
+        "show-more-less-html__markup",
+        "jobs-description-content__text",
+        "jobs-box__html-content",
+    }
+)
+
+
 class _DescriptionParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self._capture_depth = 0
         self._chunks: list[str] = []
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag not in {"div", "section", "article", "span"}:
-            return
-        classes = ""
+    def _classes(self, attrs: list[tuple[str, str | None]]) -> frozenset[str]:
         for name, value in attrs:
             if name == "class" and value:
-                classes = value
-                break
-        class_tokens = frozenset(classes.split())
-        if (
-            "jobs-description__content" in class_tokens
-            or "show-more-less-html__markup" in class_tokens
-        ):
+                return frozenset(value.split())
+        return frozenset()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        del tag
+        if self._classes(attrs) & _DESCRIPTION_CAPTURE_CLASSES:
             self._capture_depth += 1
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"div", "section", "article", "span"} and self._capture_depth:
+        del tag
+        if self._capture_depth:
             self._capture_depth -= 1
 
     def handle_data(self, data: str) -> None:

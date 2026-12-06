@@ -18,9 +18,11 @@ class BrowserSessionError(Exception):
         message: str,
         hint: str = "",
         cause: BaseException | None = None,
+        discard_reason: str | None = None,
     ) -> None:
         self.message = message
         self.hint = hint
+        self.discard_reason = discard_reason
         parts = [message]
         if hint:
             parts.append(hint)

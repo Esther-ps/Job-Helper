@@ -5,7 +5,16 @@ from __future__ import annotations
 import statistics
 from dataclasses import dataclass, field
 
+from job_helper.domain.job_detail_discard import discard_reason_label
 from job_helper.domain.offer_fit import OfferFit
+
+
+@dataclass(frozen=True, slots=True)
+class DetailDiscardEntry:
+    """Solo id de oferta y motivo técnico (sin título ni empresa)."""
+
+    linkedin_id: str
+    reason: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +25,7 @@ class CollectionDiagnostics:
     incomplete_detail: int
     excluded_after_enrich: int
     collected: int
+    detail_discards: tuple[DetailDiscardEntry, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +52,13 @@ class CollectionDiagnosticsBuilder:
     incomplete_detail: int = 0
     excluded_after_enrich: int = 0
     collected: int = 0
+    detail_discards: list[DetailDiscardEntry] = field(default_factory=list)
+
+    def note_incomplete_detail(self, linkedin_id: str, *, reason: str) -> None:
+        self.incomplete_detail += 1
+        self.detail_discards.append(
+            DetailDiscardEntry(linkedin_id=linkedin_id, reason=reason)
+        )
 
     def note_listed_cards(self, cards: tuple) -> None:
         for card in cards:
@@ -55,6 +72,7 @@ class CollectionDiagnosticsBuilder:
             incomplete_detail=self.incomplete_detail,
             excluded_after_enrich=self.excluded_after_enrich,
             collected=self.collected,
+            detail_discards=tuple(self.detail_discards),
         )
 
 
@@ -131,9 +149,20 @@ def resolve_empty_message(
         if excluded:
             fragments.append(f"{excluded} descartadas por exclusiones")
         if collection.incomplete_detail:
-            fragments.append(
-                f"{collection.incomplete_detail} con ficha ilegible o sin descripción"
-            )
+            if collection.detail_discards:
+                reason_bits = [
+                    f"{entry.linkedin_id}: {discard_reason_label(entry.reason)}"
+                    for entry in collection.detail_discards
+                ]
+                summary = "; ".join(reason_bits)
+                fragments.append(
+                    f"{collection.incomplete_detail} fichas no puntables ({summary})"
+                )
+            else:
+                fragments.append(
+                    f"{collection.incomplete_detail} con ficha ilegible "
+                    "o sin descripción"
+                )
         detail = "; ".join(fragments) if fragments else "ninguna superó la recogida"
         return (
             f"Se identificaron {collection.cards_identified} ofertas, pero no se "

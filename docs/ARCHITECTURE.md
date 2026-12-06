@@ -100,7 +100,9 @@ El adaptador `linkedin_offer_source` valida URLs de ficha. En modo **interactivo
 | Bloquear ejecución (fichero en `data/`) | `application/run_blocker.py`, `infrastructure/storage/run_block.py` |
 | Registrar ejecución (JSONL en `data/`) | `application/run_log_writer.py`, `infrastructure/storage/run_log.py` |
 | Listar tarjetas y abrir ficha (`OfferSource`) | `application/offer_source.py`, `application/offer_collection.py` |
-| Diagnóstico de recogida/puntuación (notebook) | `application/selection_diagnostics.py`, `application/notebook_presenter.py` |
+| Diagnóstico de recogida/puntuación (notebook) | `application/selection_diagnostics.py`, `application/notebook_presenter.py` (motivo por id al descartar ficha) |
+| Motivos de ficha no puntuable | `domain/job_detail_discard.py`, `infrastructure/browser/linkedin_job_detail_page.py` |
+| Pausas al abrir ficha (≤~20 s) | `domain/human_pacer.py` (`offer_step_delay`, `offer_reading_delay`, `offer_detail_wait_budget_ms`) |
 | Recoger ofertas (`collect_offers`) | `application/offer_collection.py`. `skip_ids` + `record_exclusion` (estado `excluded` en SQLite, huella `exclusion_criteria_fingerprint`). Cupo de apertura 0 tras búsqueda OK → `OfferCollectionQuotaExceeded`, no `failed` técnico. |
 | Selección diaria (`run_daily_offer_selection`) | `application/daily_offer_selection.py`. Orquesta bloqueo, recogida, puntuación, tope de cinco ofertas (`limit_daily_selection`) y texto de presentación. Con `finalize_run=False` (LinkedIn), deja el registro al caller tras cerrar Chrome. Registra `completed`, `completed_empty`, `completed_partial` o `failed` en `runs.jsonl`; no oculta `RunPersistenceError`. `composition` llama a `ensure_run_not_blocked` antes de Chrome. |
 | Construir URL de búsqueda | `domain/search_url.py` |

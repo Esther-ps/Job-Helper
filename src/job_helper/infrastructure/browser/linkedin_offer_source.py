@@ -11,14 +11,24 @@ from job_helper.application.run_brake import RunBrake
 from job_helper.domain.criteria import Criteria, SearchCriteria
 from job_helper.domain.human_pacer import (
     between_steps_delay,
+    offer_detail_wait_budget_ms,
+    offer_reading_delay,
+    offer_step_delay,
     reading_delay,
     startup_delay,
+)
+from job_helper.domain.job_detail_discard import (
+    JobDetailDiscardReason,
+    discard_reason_label,
 )
 from job_helper.domain.job_offer import JobOffer
 from job_helper.infrastructure.browser.linkedin_job_detail_interaction import (
     prepare_job_detail_page,
     read_description_from_page,
     read_job_header_from_page,
+)
+from job_helper.infrastructure.browser.linkedin_job_detail_page import (
+    classify_empty_job_detail,
 )
 from job_helper.infrastructure.browser.linkedin_job_url import (
     assert_job_view_url_matches_card,
@@ -128,14 +138,34 @@ class LinkedInOfferSource:
             )
         return ()
 
+    def _raise_detail_discard(
+        self,
+        *,
+        card: JobOffer,
+        html: str,
+        reason: JobDetailDiscardReason | None = None,
+        cause: BaseException | None = None,
+    ) -> None:
+        if reason is None:
+            reason = classify_empty_job_detail(
+                html,
+                url=self._driver.current_url(),
+                linkedin_id=card.linkedin_id,
+            )
+        raise BrowserSessionError(
+            message=discard_reason_label(reason),
+            discard_reason=reason.value,
+            cause=cause,
+        )
+
     def open_card(self, card: JobOffer, *, criteria: Criteria) -> JobOffer:
         del criteria
-        self._sleep(self._between_steps())
+        self._sleep(offer_step_delay())
         assert_job_view_url_matches_card(url=card.url, linkedin_id=card.linkedin_id)
         self._driver.visit(
             card.url,
             brake=self._brake,
-            pause=self._between_steps,
+            pause=offer_step_delay,
             wait_until="load",
         )
         assert_job_view_url_matches_card(
@@ -143,7 +173,12 @@ class LinkedInOfferSource:
             linkedin_id=card.linkedin_id,
         )
         page = self._driver.raw_page()
-        prepare_job_detail_page(page, sleeper=self._sleep)
+        prepare_job_detail_page(
+            page,
+            sleeper=self._sleep,
+            between_steps=offer_step_delay,
+            max_wait_ms=offer_detail_wait_budget_ms(),
+        )
         self._driver.observe_current(brake=self._brake)
         header = read_job_header_from_page(page)
         live_description = read_description_from_page(page)
@@ -154,10 +189,15 @@ class LinkedInOfferSource:
             detail = card.model_copy(update=updates)
         else:
             html = self._driver.html()
-            detail = parse_job_detail_merged(html, fallback=card)
-            if header:
-                detail = detail.model_copy(update=header)
-        self._sleep(self._reading(detail.description))
+            try:
+                detail = parse_job_detail_merged(html, fallback=card)
+                if header:
+                    detail = detail.model_copy(update=header)
+            except BrowserSessionError as exc:
+                self._raise_detail_discard(card=card, html=html, cause=exc)
+            if not detail.description.strip():
+                self._raise_detail_discard(card=card, html=html)
+        self._sleep(offer_reading_delay(detail.description))
         return detail
 
 

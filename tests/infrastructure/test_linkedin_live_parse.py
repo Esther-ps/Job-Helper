@@ -42,6 +42,16 @@ def test_extract_live_job_description_from_markup_class() -> None:
     assert "Python" in text
 
 
+def test_extract_live_job_description_from_show_more_markup_motion_div() -> None:
+    html = """
+    <motion.div class="show-more-less-html__markup">
+      <p>Buscamos perfil con Python, SQL y visualización de datos.</p>
+    </motion.div>
+    """
+    text = extract_live_job_description(html)
+    assert "Python" in text
+
+
 def test_search_browse_step_delay_is_about_thirty_seconds() -> None:
     from job_helper.domain.human_pacer import search_browse_step_delay
 

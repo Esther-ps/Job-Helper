@@ -343,7 +343,8 @@ def test_collection_diagnostics_count_branches() -> None:
         [(_card("seen"), _card("bad"), _card("good"))],
         open_errors={
             "bad": BrowserSessionError(
-                message="La ficha de la oferta no tiene descripción.",
+                message="Error de extracción",
+                discard_reason="extraction_failed",
             ),
         },
     )
@@ -360,6 +361,8 @@ def test_collection_diagnostics_count_branches() -> None:
     assert diag.cards_identified == 3
     assert diag.skipped_already_processed >= 1
     assert diag.incomplete_detail == 1
+    assert len(diag.detail_discards) == 1
+    assert diag.detail_discards[0].linkedin_id == "bad"
     assert diag.collected == 1
     assert [o.linkedin_id for o in outcome.offers] == ["good"]
 
@@ -369,7 +372,8 @@ def test_skips_unreadable_job_detail_and_collects_next_offer() -> None:
         [(_card("bad"), _card("good"))],
         open_errors={
             "bad": BrowserSessionError(
-                message="La ficha de la oferta no tiene descripción.",
+                message="Error de extracción",
+                discard_reason="extraction_failed",
             ),
         },
     )

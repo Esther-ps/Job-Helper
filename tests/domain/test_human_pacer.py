@@ -11,6 +11,10 @@ import pytest
 import job_helper.domain.human_pacer as human_pacer
 from job_helper.domain.human_pacer import (
     between_steps_delay,
+    max_offer_open_seconds,
+    offer_detail_wait_budget_ms,
+    offer_reading_delay,
+    offer_step_delay,
     reading_delay,
     startup_delay,
 )
@@ -60,6 +64,27 @@ def test_reading_delay_is_capped_for_long_text(seed: int) -> None:
     random.seed(seed)
     value = reading_delay("x" * 100_000)
     assert value <= 30.0
+
+
+def test_offer_step_delay_is_short() -> None:
+    random.seed(0)
+    values = [offer_step_delay() for _ in range(30)]
+    assert all(0.4 <= value <= 1.2 for value in values)
+
+
+def test_offer_reading_delay_capped() -> None:
+    random.seed(1)
+    assert offer_reading_delay("x" * 50_000) <= 4.0
+
+
+def test_offer_detail_wait_budget_fits_total_open_budget() -> None:
+    random.seed(0)
+    rough = (
+        offer_step_delay() * 4
+        + offer_detail_wait_budget_ms() / 1000.0
+        + offer_reading_delay("x" * 2000)
+    )
+    assert rough <= max_offer_open_seconds() + 1.0
 
 
 def test_domain_pacer_does_not_sleep() -> None:

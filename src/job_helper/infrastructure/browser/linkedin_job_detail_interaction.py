@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable
 from typing import Any
 
-from job_helper.domain.human_pacer import between_steps_delay
+from job_helper.domain.human_pacer import (
+    between_steps_delay,
+    offer_detail_wait_budget_ms,
+)
 
 _DESCRIPTION_SELECTORS = (
-    ".jobs-description__content",
+    ".show-more-less-html__markup",
     ".jobs-description-content__text",
+    ".jobs-description__content",
     ".jobs-box__html-content",
     "div.jobs-description",
     "#job-details",
@@ -46,7 +51,7 @@ _SHOW_MORE_LABELS = (
     re.compile(r"see\s+more", re.IGNORECASE),
 )
 
-_DETAIL_WAIT_MS = 25_000
+_PER_SELECTOR_WAIT_MS = 3_500
 
 
 def _locator(page: Any, selector: str) -> Any:
@@ -87,25 +92,35 @@ def prepare_job_detail_page(
     *,
     sleeper: Callable[[float], None],
     between_steps: Callable[[], float] = between_steps_delay,
+    max_wait_ms: int | None = None,
 ) -> None:
     """Espera la descripción y despliega el texto completo si hace falta."""
+    budget_ms = (
+        max_wait_ms if max_wait_ms is not None else offer_detail_wait_budget_ms()
+    )
+    deadline = time.monotonic() + budget_ms / 1000.0
     wait_for = getattr(page, "wait_for_selector", None)
     if callable(wait_for):
         for selector in _DESCRIPTION_SELECTORS:
+            remaining_ms = int(max(400, (deadline - time.monotonic()) * 1000))
+            if remaining_ms <= 0:
+                break
             try:
-                wait_for(selector, state="visible", timeout=_DETAIL_WAIT_MS)
+                wait_for(
+                    selector,
+                    state="visible",
+                    timeout=min(_PER_SELECTOR_WAIT_MS, remaining_ms),
+                )
                 break
             except Exception:
                 continue
     else:
-        sleeper(between_steps())
+        sleeper(min(between_steps(), max(0.0, deadline - time.monotonic())))
 
-    for _ in range(2):
-        if not _click_show_more(page):
-            break
-        sleeper(between_steps())
+    if _click_show_more(page):
+        sleeper(min(between_steps(), max(0.0, deadline - time.monotonic())))
 
-    sleeper(between_steps())
+    sleeper(min(between_steps(), max(0.0, deadline - time.monotonic())))
 
 
 def _visible_text(page: Any, selector: str) -> str:

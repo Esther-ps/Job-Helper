@@ -107,6 +107,42 @@ def test_groq_not_evaluated_renders_sin_evaluar() -> None:
     assert "Sin evaluar" in html_out
 
 
+def test_render_selection_lists_detail_discard_reasons() -> None:
+    from job_helper.application.selection_diagnostics import (
+        CollectionDiagnostics,
+        DetailDiscardEntry,
+        ScoringDiagnostics,
+        SelectionDiagnostics,
+    )
+
+    result = DailySelectionResult(
+        offers=(),
+        empty_message="Se identificaron 2 ofertas, pero no se recogió ninguna.",
+        diagnostics=SelectionDiagnostics(
+            collection=CollectionDiagnostics(
+                2,
+                0,
+                0,
+                2,
+                0,
+                0,
+                detail_discards=(
+                    DetailDiscardEntry("111", "extraction_failed"),
+                    DetailDiscardEntry("222", "content_unavailable"),
+                ),
+            ),
+            scoring=ScoringDiagnostics(0, None, None, None, 0, 0),
+        ),
+    )
+    summary = build_selection_summary(
+        result, fit_threshold=60, run_result="completed_empty"
+    )
+    html_out = render_selection_html(result, summary=summary)
+    assert "Fichas descartadas" in html_out
+    assert "111" in html_out
+    assert "extracción" in html_out.lower()
+
+
 def test_render_selection_includes_diagnostics_table() -> None:
     from job_helper.application.selection_diagnostics import (
         CollectionDiagnostics,

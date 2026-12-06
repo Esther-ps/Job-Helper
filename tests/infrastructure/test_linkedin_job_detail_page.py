@@ -1,0 +1,34 @@
+"""Clasificación de fichas LinkedIn sin descripción extraíble."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from job_helper.domain.job_detail_discard import JobDetailDiscardReason
+from job_helper.infrastructure.browser.linkedin_job_detail_page import (
+    classify_empty_job_detail,
+)
+
+_FIXTURES = (
+    Path(__file__).resolve().parents[1] / "fixtures" / "linkedin" / "live-detail"
+)
+
+
+def test_classify_unavailable_job_posting() -> None:
+    html = (_FIXTURES / "unavailable.html").read_text(encoding="utf-8")
+    reason = classify_empty_job_detail(
+        html,
+        url="https://www.linkedin.com/jobs/view/123",
+        linkedin_id="123",
+    )
+    assert reason is JobDetailDiscardReason.CONTENT_UNAVAILABLE
+
+
+def test_classify_extraction_failed_when_shell_present() -> None:
+    html = (_FIXTURES / "markup-description.html").read_text(encoding="utf-8")
+    reason = classify_empty_job_detail(
+        html,
+        url="https://www.linkedin.com/jobs/view/5678",
+        linkedin_id="5678",
+    )
+    assert reason is JobDetailDiscardReason.EXTRACTION_FAILED

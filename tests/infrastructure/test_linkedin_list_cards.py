@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from job_helper.infrastructure.browser.linkedin_list_cards import (
     collect_job_cards_from_page,

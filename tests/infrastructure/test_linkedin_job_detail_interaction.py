@@ -72,4 +72,10 @@ def test_prepare_job_detail_page_clicks_show_more_footer() -> None:
 
     prepare_job_detail_page(page, sleeper=sleeper, between_steps=lambda: 0.0)
     assert footer.clicks >= 1
-    assert ".jobs-description__content" in page.waits
+    assert any(
+        selector in page.waits
+        for selector in (
+            ".show-more-less-html__markup",
+            ".jobs-description__content",
+        )
+    )
