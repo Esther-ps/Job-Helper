@@ -15,8 +15,16 @@ from job_helper.domain.human_pacer import (
     startup_delay,
 )
 from job_helper.domain.job_offer import JobOffer
+from job_helper.infrastructure.browser.linkedin_job_detail_interaction import (
+    prepare_job_detail_page,
+    read_description_from_page,
+    read_job_header_from_page,
+)
 from job_helper.infrastructure.browser.linkedin_job_url import (
     assert_job_view_url_matches_card,
+)
+from job_helper.infrastructure.browser.linkedin_list_cards import (
+    collect_job_cards_from_page,
 )
 from job_helper.infrastructure.browser.linkedin_live_parse import (
     parse_search_cards_merged,
@@ -34,6 +42,34 @@ from job_helper.infrastructure.browser.sleep import sleep
 class LinkedInSearchMode(StrEnum):
     INTERACTIVE = "interactive"
     URL = "url"
+
+
+def _merge_search_cards(
+    primary: tuple[JobOffer, ...],
+    secondary: tuple[JobOffer, ...],
+) -> tuple[JobOffer, ...]:
+    ordered_ids: list[str] = []
+    by_id: dict[str, JobOffer] = {}
+
+    def add(card: JobOffer) -> None:
+        existing = by_id.get(card.linkedin_id)
+        if existing is None:
+            by_id[card.linkedin_id] = card
+            ordered_ids.append(card.linkedin_id)
+            return
+        updates: dict[str, str] = {}
+        for field in ("title", "company", "location", "url"):
+            value = getattr(card, field)
+            if value and not getattr(existing, field):
+                updates[field] = value
+        if updates:
+            by_id[card.linkedin_id] = existing.model_copy(update=updates)
+
+    for card in primary:
+        add(card)
+    for card in secondary:
+        add(card)
+    return tuple(by_id[job_id] for job_id in ordered_ids if job_id in by_id)
 
 
 class LinkedInOfferSource:
@@ -80,24 +116,47 @@ class LinkedInOfferSource:
 
             url = build_linkedin_search_url(search)
             self._driver.visit(url, brake=self._brake, pause=self._between_steps)
+        page = self._driver.raw_page()
+        dom_cards = collect_job_cards_from_page(page, sleeper=self._sleep)
         parsed = parse_search_cards_merged(self._driver.html())
+        merged = _merge_search_cards(dom_cards, parsed.cards)
+        if merged:
+            return merged
         if parsed.status == "unrecognized":
             raise BrowserSessionError(
                 message="La página de búsqueda no es reconocible."
             )
-        return parsed.cards
+        return ()
 
     def open_card(self, card: JobOffer, *, criteria: Criteria) -> JobOffer:
         del criteria
         self._sleep(self._between_steps())
         assert_job_view_url_matches_card(url=card.url, linkedin_id=card.linkedin_id)
-        self._driver.visit(card.url, brake=self._brake, pause=self._between_steps)
+        self._driver.visit(
+            card.url,
+            brake=self._brake,
+            pause=self._between_steps,
+            wait_until="load",
+        )
         assert_job_view_url_matches_card(
             url=self._driver.current_url(),
             linkedin_id=card.linkedin_id,
         )
-        html = self._driver.html()
-        detail = parse_job_detail_merged(html, fallback=card)
+        page = self._driver.raw_page()
+        prepare_job_detail_page(page, sleeper=self._sleep)
+        self._driver.observe_current(brake=self._brake)
+        header = read_job_header_from_page(page)
+        live_description = read_description_from_page(page)
+        updates = dict(header)
+        if live_description.strip():
+            updates["description"] = live_description
+        if updates.get("description", "").strip():
+            detail = card.model_copy(update=updates)
+        else:
+            html = self._driver.html()
+            detail = parse_job_detail_merged(html, fallback=card)
+            if header:
+                detail = detail.model_copy(update=header)
         self._sleep(self._reading(detail.description))
         return detail
 

@@ -118,12 +118,17 @@ def extract_live_job_description(html: str) -> str:
     text = parser.text()
     if text:
         return text
-    script_match = re.search(
+    patterns = (
         r'"description"\s*:\s*\{\s*"text"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
-        html,
-        re.DOTALL,
+        r'"jobDescription"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
+        r'"description_text"\s*:\s*"(?P<body>(?:\\.|[^"\\])*)"',
     )
-    if script_match is None:
-        return ""
-    raw = script_match.group("body")
-    return bytes(raw, "utf-8").decode("unicode_escape").strip()
+    for pattern in patterns:
+        script_match = re.search(pattern, html, re.DOTALL)
+        if script_match is None:
+            continue
+        raw = script_match.group("body")
+        text = bytes(raw, "utf-8").decode("unicode_escape").strip()
+        if text:
+            return text
+    return ""

@@ -107,6 +107,30 @@ def test_groq_not_evaluated_renders_sin_evaluar() -> None:
     assert "Sin evaluar" in html_out
 
 
+def test_render_selection_includes_diagnostics_table() -> None:
+    from job_helper.application.selection_diagnostics import (
+        CollectionDiagnostics,
+        ScoringDiagnostics,
+        SelectionDiagnostics,
+    )
+
+    result = DailySelectionResult(
+        offers=(),
+        empty_message="Se identificaron 4 ofertas, pero no se recogió ninguna.",
+        diagnostics=SelectionDiagnostics(
+            collection=CollectionDiagnostics(4, 1, 2, 1, 0, 0),
+            scoring=ScoringDiagnostics(0, None, None, None, 0, 0),
+        ),
+    )
+    summary = build_selection_summary(
+        result, fit_threshold=60, run_result="completed_empty"
+    )
+    html_out = render_selection_html(result, summary=summary)
+    assert "Diagnóstico de la pasada" in html_out
+    assert "Ofertas identificadas" in html_out
+    assert "Ficha ilegible" in html_out
+
+
 def test_failed_run_differs_from_completed_empty_banner() -> None:
     result = DailySelectionResult(
         offers=(),

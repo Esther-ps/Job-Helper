@@ -73,7 +73,7 @@ Errores de escritura del registro (`RunPersistenceError`) no se ocultan. Fallo a
 
 En modo LinkedIn, `composition` llama a `ensure_run_not_blocked` **antes** de `ChromeSession.start()`. No hay headless ni flags de evasión. Las pausas las calcula `domain/human_pacer.py`; el `sleep` real está en `infrastructure/browser/sleep.py`.
 
-El adaptador `linkedin_offer_source` valida URLs de ficha. En modo **interactivo** (por defecto) abre Jobs, escribe palabras clave y ubicación en el buscador, aplica filtros vía URL y explora el listado con scroll y pausas de ~30 s (`search_browse_step_delay`, mínimo dos pasos por búsqueda). `linkedin_live_parse.py` extrae ids desde el HTML vivo; `offer_page_parse.py` conserva los atributos `data-*` de fixtures. La compatibilidad con el DOM real puede variar cuando LinkedIn cambie el HTML.
+El adaptador `linkedin_offer_source` valida URLs de ficha. En modo **interactivo** (por defecto) abre Jobs, escribe palabras clave y ubicación en el buscador, aplica filtros vía URL y explora el listado con scroll y pausas de ~30 s (`search_browse_step_delay`, mínimo dos pasos por búsqueda). Al abrir una ficha, `linkedin_job_detail_interaction.py` espera la descripción, pulsa «Ver más» / «Show more» si hace falta y lee el texto del DOM; `linkedin_live_parse.py` y `offer_page_parse.py` actúan como respaldo. Si una ficha sigue sin descripción legible, `collect_offers` la omite y continúa con las siguientes. La compatibilidad con el DOM real puede variar cuando LinkedIn cambie el HTML.
 
 ## Puntuación y explicación
 
@@ -100,6 +100,7 @@ El adaptador `linkedin_offer_source` valida URLs de ficha. En modo **interactivo
 | Bloquear ejecución (fichero en `data/`) | `application/run_blocker.py`, `infrastructure/storage/run_block.py` |
 | Registrar ejecución (JSONL en `data/`) | `application/run_log_writer.py`, `infrastructure/storage/run_log.py` |
 | Listar tarjetas y abrir ficha (`OfferSource`) | `application/offer_source.py`, `application/offer_collection.py` |
+| Diagnóstico de recogida/puntuación (notebook) | `application/selection_diagnostics.py`, `application/notebook_presenter.py` |
 | Recoger ofertas (`collect_offers`) | `application/offer_collection.py`. `skip_ids` + `record_exclusion` (estado `excluded` en SQLite, huella `exclusion_criteria_fingerprint`). Cupo de apertura 0 tras búsqueda OK → `OfferCollectionQuotaExceeded`, no `failed` técnico. |
 | Selección diaria (`run_daily_offer_selection`) | `application/daily_offer_selection.py`. Orquesta bloqueo, recogida, puntuación, tope de cinco ofertas (`limit_daily_selection`) y texto de presentación. Con `finalize_run=False` (LinkedIn), deja el registro al caller tras cerrar Chrome. Registra `completed`, `completed_empty`, `completed_partial` o `failed` en `runs.jsonl`; no oculta `RunPersistenceError`. `composition` llama a `ensure_run_not_blocked` antes de Chrome. |
 | Construir URL de búsqueda | `domain/search_url.py` |

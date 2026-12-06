@@ -30,6 +30,14 @@ from job_helper.application.run_brake import (
     RunBlockedError,
     RunBrake,
 )
+from job_helper.application.selection_diagnostics import (
+    CollectionDiagnostics,
+    SelectionDiagnostics,
+    build_scoring_diagnostics,
+    empty_collection_diagnostics,
+    empty_selection_diagnostics,
+    resolve_empty_message,
+)
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.criteria_fingerprint import exclusion_criteria_fingerprint
 from job_helper.domain.human_pacer import between_steps_delay, startup_delay
@@ -71,6 +79,7 @@ class DailySelectionResult:
 
     offers: tuple[OfferFit, ...]
     empty_message: str
+    diagnostics: SelectionDiagnostics = empty_selection_diagnostics()
 
     @property
     def has_offers(self) -> bool:
@@ -145,7 +154,7 @@ def run_daily_offer_selection(
                 criteria_fingerprint=criteria_fingerprint,
             )
 
-        offers, quota_partial = _collect_with_quota_recovery(
+        offers, quota_partial, collection_diagnostics = _collect_with_quota_recovery(
             criteria=criteria,
             budget=VolumeBudget(limits=criteria.limits),
             skip_ids=skip_ids,
@@ -165,14 +174,26 @@ def run_daily_offer_selection(
             persist=False,
         )
         selection = limit_daily_selection(scored.above_threshold)
+        diagnostics = SelectionDiagnostics(
+            collection=collection_diagnostics,
+            scoring=build_scoring_diagnostics(
+                scored.batch,
+                fit_threshold=criteria.limits.fit_threshold,
+                selected_count=len(selection),
+            ),
+        )
         empty_message = (
             ""
             if selection
-            else empty_selection_message(fit_threshold=criteria.limits.fit_threshold)
+            else resolve_empty_message(
+                diagnostics,
+                fit_threshold=criteria.limits.fit_threshold,
+            )
         )
         selection_result = DailySelectionResult(
             offers=selection,
             empty_message=empty_message,
+            diagnostics=diagnostics,
         )
         recovery = build_recovery_snapshot(
             offers=selection_result.offers,
@@ -219,9 +240,9 @@ def _collect_with_quota_recovery(
     record_exclusion: Callable[[str], None] | None,
     between_steps: Callable[[], float],
     step_sleep: Callable[[float], None],
-) -> tuple[tuple[JobOffer, ...], bool]:
+) -> tuple[tuple[JobOffer, ...], bool, CollectionDiagnostics]:
     try:
-        collected, _budget = collect_offers(
+        outcome = collect_offers(
             criteria=criteria,
             budget=budget,
             skip_ids=skip_ids,
@@ -231,9 +252,9 @@ def _collect_with_quota_recovery(
             between_steps=between_steps,
             sleep=step_sleep,
         )
-        return collected, False
+        return outcome.offers, False, outcome.diagnostics
     except OfferCollectionQuotaExceeded as exc:
-        return exc.partial_offers, True
+        return exc.partial_offers, True, empty_collection_diagnostics()
 
 
 def _finish_run(brake: RunBrake, *, result: str) -> None:

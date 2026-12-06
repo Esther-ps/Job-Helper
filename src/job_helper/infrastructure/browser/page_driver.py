@@ -43,6 +43,7 @@ class PageDriver:
         *,
         brake: RunBrake,
         pause: Callable[[], float],
+        wait_until: str = "domcontentloaded",
     ) -> None:
         brake.require_active()
         page = self._ensure_page()
@@ -52,7 +53,7 @@ class PageDriver:
             else:
                 page.goto(
                     url,
-                    wait_until="domcontentloaded",
+                    wait_until=wait_until,
                     timeout=_NAVIGATION_TIMEOUT_MS,
                 )
         except BrowserSessionError:

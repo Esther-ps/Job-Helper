@@ -18,6 +18,10 @@ from job_helper.application.notebook_environment import (
     EnvironmentReport,
 )
 from job_helper.application.offer_link import safe_offer_href
+from job_helper.application.selection_diagnostics import (
+    SelectionDiagnostics,
+    outcome_headline,
+)
 from job_helper.domain.job_offer import WorkModality
 from job_helper.domain.offer_fit import (
     ExplanationStatus,
@@ -180,6 +184,7 @@ def render_selection_html(
             "estado.</div>"
         )
     parts.append(_render_summary_block(summary))
+    parts.append(_render_diagnostics_block(result.diagnostics, summary.fit_threshold))
     if summary.run_result == RUN_RESULT_FAILED and not result.has_offers:
         parts.append(
             "<div class='jh-error'>La búsqueda no se completó correctamente. "
@@ -187,7 +192,7 @@ def render_selection_html(
         )
     elif not result.has_offers:
         empty = result.empty_message or (
-            f"Ninguna oferta alcanza el umbral mínimo ({summary.fit_threshold})."
+            f"Sin ofertas en la shortlist (umbral {summary.fit_threshold})."
         )
         parts.append(
             f"<div class='jh-banner'><strong>Búsqueda completada.</strong> "
@@ -230,6 +235,50 @@ def _component_row(item: ComponentStatus) -> str:
         f"<td>{html.escape(label)}</td>"
         f"<td>{html.escape(item.detail)}</td>"
         "</tr>"
+    )
+
+
+def _render_diagnostics_block(
+    diagnostics: SelectionDiagnostics,
+    fit_threshold: int,
+) -> str:
+    collection = diagnostics.collection
+    scoring = diagnostics.scoring
+    avg_display = (
+        f"{scoring.average_score:.1f}" if scoring.average_score is not None else "—"
+    )
+    min_display = str(scoring.min_score) if scoring.min_score is not None else "—"
+    max_display = str(scoring.max_score) if scoring.max_score is not None else "—"
+    headline = outcome_headline(diagnostics)
+    rows = [
+        ("Motivo resumido", headline),
+        ("Ofertas identificadas", str(collection.cards_identified)),
+        ("Ya procesadas antes", str(collection.skipped_already_processed)),
+        (
+            "Descartadas por exclusiones",
+            str(collection.excluded_on_card + collection.excluded_after_enrich),
+        ),
+        ("Ficha ilegible o sin descripción", str(collection.incomplete_detail)),
+        ("Ofertas recogidas para puntuar", str(collection.collected)),
+        ("Ofertas puntuadas", str(scoring.scored)),
+        ("Puntuación mínima (todas)", min_display),
+        ("Puntuación media (todas)", avg_display),
+        ("Puntuación máxima (todas)", max_display),
+        (
+            "Por debajo del umbral",
+            f"{scoring.below_threshold} (umbral {fit_threshold})",
+        ),
+        ("Seleccionadas en shortlist", str(scoring.selected)),
+    ]
+    body = "".join(
+        f"<tr><td>{html.escape(label)}</td><td>{html.escape(value)}</td></tr>"
+        for label, value in rows
+    )
+    return (
+        "<div class='jh-env' style='margin:1rem 0'>"
+        "<h3 style='margin:0 0 0.5rem;font-size:1rem'>Diagnóstico de la pasada</h3>"
+        "<table><thead><tr><th>Indicador</th><th>Valor</th></tr></thead>"
+        f"<tbody>{body}</tbody></table></div>"
     )
 
 

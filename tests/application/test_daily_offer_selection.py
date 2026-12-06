@@ -351,7 +351,7 @@ def test_daily_selection_empty_message_when_none_match() -> None:
     result, _, _ = _run(cards=(card,), criteria=criteria)
     assert result.offers == ()
     assert "100" in result.empty_message
-    assert "Ninguna oferta" in format_daily_selection_report(result)
+    assert "Se evaluaron" in format_daily_selection_report(result)
 
 
 def test_repeat_run_skips_processed_ids() -> None:

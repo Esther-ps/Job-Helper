@@ -4,15 +4,21 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from job_helper.application.browser_session import BrowserSessionError
 from job_helper.application.offer_source import OfferSource
 from job_helper.application.run_brake import RunBrake
+from job_helper.application.selection_diagnostics import (
+    CollectionDiagnostics,
+    CollectionDiagnosticsBuilder,
+)
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.deduplication import deduplicate_offers
 from job_helper.domain.exclusions import find_exclusion
 from job_helper.domain.human_pacer import between_steps_delay
 from job_helper.domain.job_offer import JobOffer
+from job_helper.domain.offer_completeness import is_scorable
 from job_helper.domain.volume_budget import VolumeBudget
 from job_helper.shared.errors import DomainError
 
@@ -69,6 +75,18 @@ def _has_search_progress(
     return budget.searches_used > initial_budget.searches_used
 
 
+_SKIPPABLE_DETAIL_MESSAGES = frozenset(
+    {
+        "La ficha de la oferta no tiene descripción.",
+        "No se encontró la ficha de la oferta.",
+    }
+)
+
+
+def _skippable_open_card_error(exc: BrowserSessionError) -> bool:
+    return exc.message in _SKIPPABLE_DETAIL_MESSAGES
+
+
 def _offer_limit_recovery(
     exc: DomainError,
     *,
@@ -91,6 +109,13 @@ def _offer_limit_recovery(
     return _has_search_progress(budget=budget, initial_budget=initial_budget)
 
 
+@dataclass(frozen=True, slots=True)
+class CollectOffersResult:
+    offers: tuple[JobOffer, ...]
+    budget: VolumeBudget
+    diagnostics: CollectionDiagnostics
+
+
 def collect_offers(
     *,
     criteria: Criteria,
@@ -101,13 +126,14 @@ def collect_offers(
     record_exclusion: Callable[[str], None] | None = None,
     between_steps: Callable[[], float] = between_steps_delay,
     sleep: Callable[[float], None] = time.sleep,
-) -> tuple[tuple[JobOffer, ...], VolumeBudget]:
+) -> CollectOffersResult:
     """Ejecuta las búsquedas de ``criteria`` y devuelve ofertas enriquecidas."""
     assert brake is not None  # el llamador inicia el freno antes de navegar
 
     collected: list[JobOffer] = []
     known_ids = set(skip_ids)
     initial_budget = budget
+    stats = CollectionDiagnosticsBuilder()
 
     for search in criteria.searches:
         try:
@@ -125,16 +151,20 @@ def collect_offers(
             raise
 
         cards = source.list_cards(search)
+        stats.note_listed_cards(cards)
         budget = budget.consume_search()
 
         for card in deduplicate_offers(cards):
             if card.linkedin_id in known_ids:
+                if card.linkedin_id in skip_ids:
+                    stats.skipped_already_processed += 1
                 continue
 
             if find_exclusion(card, criteria) is not None:
                 if record_exclusion is not None:
                     record_exclusion(card.linkedin_id)
                 known_ids.add(card.linkedin_id)
+                stats.excluded_on_card += 1
                 continue
 
             try:
@@ -150,7 +180,17 @@ def collect_offers(
                 raise
 
             sleep(between_steps())
-            enriched = source.open_card(card, criteria=criteria)
+            try:
+                enriched = source.open_card(card, criteria=criteria)
+            except BrowserSessionError as exc:
+                if not _skippable_open_card_error(exc):
+                    raise
+                budget = budget.consume_offer_opened()
+                known_ids.add(card.linkedin_id)
+                stats.incomplete_detail += 1
+                if record_exclusion is not None:
+                    record_exclusion(card.linkedin_id)
+                continue
             if enriched.linkedin_id != card.linkedin_id:
                 raise BrowserSessionError(
                     message=(
@@ -164,8 +204,21 @@ def collect_offers(
             if find_exclusion(enriched, criteria) is not None:
                 if record_exclusion is not None:
                     record_exclusion(enriched.linkedin_id)
+                stats.excluded_after_enrich += 1
+                continue
+
+            if not is_scorable(enriched):
+                stats.incomplete_detail += 1
+                if record_exclusion is not None:
+                    record_exclusion(enriched.linkedin_id)
+                known_ids.add(enriched.linkedin_id)
                 continue
 
             collected.append(enriched)
+            stats.collected += 1
 
-    return (tuple(collected), budget)
+    return CollectOffersResult(
+        offers=tuple(collected),
+        budget=budget,
+        diagnostics=stats.build(),
+    )

@@ -109,12 +109,14 @@ class FakeOfferSource:
         enrich: dict[str, JobOffer] | None = None,
         list_error: Exception | None = None,
         open_error: Exception | None = None,
+        open_errors: dict[str, Exception] | None = None,
     ) -> None:
         self._cards_by_search = list(cards_by_search or ())
         self._search_index = 0
         self._enrich = enrich or {}
         self._list_error = list_error
         self._open_error = open_error
+        self._open_errors = open_errors or {}
         self.open_calls: list[JobOffer] = []
         self.list_calls: list[SearchCriteria] = []
 
@@ -130,6 +132,8 @@ class FakeOfferSource:
 
     def open_card(self, card: JobOffer, *, criteria: Criteria) -> JobOffer:
         self.open_calls.append(card)
+        if card.linkedin_id in self._open_errors:
+            raise self._open_errors[card.linkedin_id]
         if self._open_error is not None:
             raise self._open_error
         if card.linkedin_id in self._enrich:
@@ -177,7 +181,7 @@ def _run_collect(
             sleep_calls.append(seconds)
         captured.append(seconds)
 
-    return collect_offers(
+    outcome = collect_offers(
         criteria=criteria or _criteria(),
         budget=budget or _budget(),
         skip_ids=skip_ids,
@@ -186,6 +190,7 @@ def _run_collect(
         between_steps=lambda: 0.0,
         sleep=fake_sleep,
     )
+    return outcome.offers, outcome.budget
 
 
 def test_skips_seen_linkedin_ids() -> None:
@@ -331,6 +336,47 @@ def test_propagates_browser_error_from_open_card() -> None:
     )
     with pytest.raises(BrowserSessionError):
         _run_collect(source=source)
+
+
+def test_collection_diagnostics_count_branches() -> None:
+    source = FakeOfferSource(
+        [(_card("seen"), _card("bad"), _card("good"))],
+        open_errors={
+            "bad": BrowserSessionError(
+                message="La ficha de la oferta no tiene descripción.",
+            ),
+        },
+    )
+    outcome = collect_offers(
+        criteria=_criteria(),
+        budget=_budget(),
+        skip_ids=frozenset({"seen"}),
+        source=source,
+        brake=object(),  # type: ignore[arg-type]
+        between_steps=lambda: 0.0,
+        sleep=lambda _: None,
+    )
+    diag = outcome.diagnostics
+    assert diag.cards_identified == 3
+    assert diag.skipped_already_processed >= 1
+    assert diag.incomplete_detail == 1
+    assert diag.collected == 1
+    assert [o.linkedin_id for o in outcome.offers] == ["good"]
+
+
+def test_skips_unreadable_job_detail_and_collects_next_offer() -> None:
+    source = FakeOfferSource(
+        [(_card("bad"), _card("good"))],
+        open_errors={
+            "bad": BrowserSessionError(
+                message="La ficha de la oferta no tiene descripción.",
+            ),
+        },
+    )
+    offers, budget = _run_collect(source=source)
+    assert [offer.linkedin_id for offer in offers] == ["good"]
+    assert [card.linkedin_id for card in source.open_calls] == ["bad", "good"]
+    assert budget.offers_opened == 2
 
 
 @pytest.mark.parametrize(
