@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 
 from job_helper.domain.job_detail_discard import JobDetailDiscardReason
-from job_helper.infrastructure.browser.linkedin_live_parse import (
-    extract_live_job_description,
+from job_helper.infrastructure.browser.offer_page_parse import (
+    extract_description_from_detail_html,
 )
 
 _JOB_ID_IN_URL = re.compile(r"/jobs/view/(?P<id>[0-9]+)", re.IGNORECASE)
@@ -79,6 +79,8 @@ def classify_empty_job_detail(
         return JobDetailDiscardReason.NO_DESCRIPTION
     if linkedin_id not in html and not _job_shell_present(lowered):
         return JobDetailDiscardReason.NOT_FOUND
-    if _job_shell_present(lowered) and not extract_live_job_description(html).strip():
+    if _job_shell_present(lowered) and not extract_description_from_detail_html(
+        html
+    ).strip():
         return JobDetailDiscardReason.NO_DESCRIPTION
     return JobDetailDiscardReason.EXTRACTION_FAILED
