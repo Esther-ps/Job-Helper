@@ -6,6 +6,7 @@ import pytest
 
 from job_helper.domain.criteria import Criteria, Preferences, ScoringRules
 from job_helper.domain.job_offer import JobOffer, WorkModality
+from job_helper.domain.dimension_status import DimensionValueStatus
 from job_helper.domain.offer_scoring import (
     dimension_company_size,
     dimension_company_trust,
@@ -53,32 +54,36 @@ def test_same_inputs_same_score(example_criteria: Criteria) -> None:
     assert 0 <= first.total <= 100
 
 
-def test_missing_salary_size_trust_score_full(example_criteria: Criteria) -> None:
-    """Salario, tamaño y confianza ausentes no penalizan (RF-03, RF-07)."""
+def test_missing_salary_does_not_penalize_when_configured(
+    example_criteria: Criteria,
+) -> None:
     offer = _offer("no-salary", salary_annual_eur=None)
     preferences = example_criteria.preferences
     rules = example_criteria.rules
 
-    assert (
-        dimension_salary(
-            offer,
-            preferences=preferences,
-            rules=rules,
-        )
-        == 100
+    salary = dimension_salary(offer, preferences=preferences, rules=rules)
+    assert salary.value == 100
+    assert salary.status is DimensionValueStatus.UNKNOWN
+
+    trust = dimension_company_trust(offer, criteria=example_criteria, rules=rules)
+    assert trust.value == 50
+    assert trust.status is DimensionValueStatus.UNKNOWN
+
+    size = dimension_company_size(
+        offer,
+        preferences=preferences,
+        rules=rules,
     )
-    assert dimension_company_trust() == 100
-    assert dimension_company_size() == 100
+    assert size.value == 50
+    assert size.status is DimensionValueStatus.UNKNOWN
 
     penalized_rules = ScoringRules(missing_salary_does_not_penalize=False)
-    assert (
-        dimension_salary(
-            offer,
-            preferences=preferences,
-            rules=penalized_rules,
-        )
-        == 0
+    penalized = dimension_salary(
+        offer,
+        preferences=preferences,
+        rules=penalized_rules,
     )
+    assert penalized.value == 0
 
     with_salary_bad = _offer("low-salary", salary_annual_eur=20_000)
     without_dimensions_penalty = score_offer(
@@ -94,24 +99,37 @@ def test_missing_salary_size_trust_score_full(example_criteria: Criteria) -> Non
     assert without_dimensions_penalty.total >= with_low_salary.total
 
 
-def test_dimension_modality_unknown_does_not_penalize(
+def test_dimension_modality_unknown_uses_configured_default(
     example_criteria: Criteria,
 ) -> None:
-    offer = _offer("unknown-mod", modality=WorkModality.UNKNOWN)
-    preferences = example_criteria.preferences
+    offer = _offer("unknown-mod", modality=WorkModality.UNKNOWN, location="")
+    rules = example_criteria.rules
 
-    modality_loc = dimension_modality_and_location(offer, preferences=preferences)
-    assert modality_loc == 100
+    modality_loc = dimension_modality_and_location(
+        offer,
+        preferences=example_criteria.preferences,
+        rules=rules,
+    )
+    assert modality_loc.value == 50
+    assert modality_loc.status is DimensionValueStatus.UNKNOWN
 
 
-def test_dimension_seniority_empty_scores_full(example_criteria: Criteria) -> None:
+def test_dimension_seniority_empty_uses_unknown_score(example_criteria: Criteria) -> None:
     offer = _offer("no-seniority", seniority="")
-    assert dimension_seniority(offer, profile_text="cualquier perfil") == 100
+    seniority = dimension_seniority(
+        offer,
+        profile_text="cualquier perfil",
+        rules=example_criteria.rules,
+    )
+    assert seniority.value == 50
+    assert seniority.status is DimensionValueStatus.UNKNOWN
 
 
-def test_dimension_stack_fit_empty_profile_scores_full() -> None:
+def test_dimension_stack_fit_empty_profile_scores_zero() -> None:
     offer = _offer("stack")
-    assert dimension_stack_fit(offer, profile_text="   ") == 100
+    stack = dimension_stack_fit(offer, profile_text="   ")
+    assert stack.value == 0
+    assert stack.status is DimensionValueStatus.EVALUATED
 
 
 def test_dimension_stack_fit_mastered_vs_learning() -> None:
@@ -119,21 +137,19 @@ def test_dimension_stack_fit_mastered_vs_learning() -> None:
     offer_go = _offer("go", description="Servicios en Go.")
     profile = """## Stack
 
-### Dominado
+### En aprendizaje
 
 Python
 
-### En aprendizaje
-
 Go
 """
-    assert dimension_stack_fit(offer_python, profile_text=profile) == 66
-    assert dimension_stack_fit(offer_go, profile_text=profile) == 33
+    assert dimension_stack_fit(offer_python, profile_text=profile).value == 50
+    assert dimension_stack_fit(offer_go, profile_text=profile).value == 50
     assert (
         dimension_stack_fit(
             _offer("none", description="Java solamente."),
             profile_text=profile,
-        )
+        ).value
         == 0
     )
 
@@ -145,11 +161,11 @@ def test_dimension_stack_fit_matches_asp_net_core_phrase() -> None:
     )
     profile = """## Stack
 
-### Dominado
+### En aprendizaje
 
 ASP.NET Core
 """
-    assert dimension_stack_fit(offer, profile_text=profile) == 100
+    assert dimension_stack_fit(offer, profile_text=profile).value == 100
 
 
 def test_dimension_stack_fit_ignores_words_outside_stack_section() -> None:
@@ -160,11 +176,11 @@ Python es mi lenguaje principal.
 
 ## Stack
 
-### Dominado
+### En aprendizaje
 
 PostgreSQL
 """
-    assert dimension_stack_fit(offer, profile_text=profile) == 0
+    assert dimension_stack_fit(offer, profile_text=profile).value == 0
 
 
 @pytest.mark.parametrize(
@@ -188,7 +204,9 @@ def test_dimension_salary_interpolation(
         offer = _offer("sal", salary_annual_eur=salary)
     preferences = example_criteria.preferences
     rules = example_criteria.rules
-    assert dimension_salary(offer, preferences=preferences, rules=rules) == expected
+    assert (
+        dimension_salary(offer, preferences=preferences, rules=rules).value == expected
+    )
 
 
 def test_dimension_salary_equal_min_and_desired(example_criteria: Criteria) -> None:
@@ -201,5 +219,5 @@ def test_dimension_salary_equal_min_and_desired(example_criteria: Criteria) -> N
     rules = example_criteria.rules
     above = _offer("ok", salary_annual_eur=40_000)
     below = _offer("low", salary_annual_eur=39_999)
-    assert dimension_salary(above, preferences=preferences, rules=rules) == 100
-    assert dimension_salary(below, preferences=preferences, rules=rules) == 0
+    assert dimension_salary(above, preferences=preferences, rules=rules).value == 100
+    assert dimension_salary(below, preferences=preferences, rules=rules).value == 0

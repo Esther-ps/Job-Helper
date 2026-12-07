@@ -8,15 +8,16 @@ Tres años en Ejemplo Software S.L. manteniendo APIs HTTP.
 
 ## Stack
 
-El stack de Ada Martín separa lo que ya domina de lo que está aprendiendo.
+Una competencia o tecnología por viñeta. Si mezclas ámbitos (p. ej. sanidad y desarrollo), usa `### Dominado` para lo senior y `### En aprendizaje` para lo que estás incorporando. El encaje técnico de la puntuación usa solo las frases bajo `### En aprendizaje`; no pongas títulos de categoría sueltos (p. ej. «Backend») sin viñeta, porque el parser puede tratarlos como tecnologías cuando no hay viñetas en el bloque.
 
 ### Dominado
 
-Python y PostgreSQL.
+- Python
+- PostgreSQL
 
 ### En aprendizaje
 
-Go.
+- Go
 
 ## Idiomas
 

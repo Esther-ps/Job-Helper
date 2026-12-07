@@ -15,6 +15,11 @@ from job_helper.application.recovery_snapshot import (
     RecoveryKeep,
     RecoverySelectionSnapshot,
 )
+from job_helper.domain.dimension_status import (
+    DimensionValueStatus,
+    OfferDimensionStatuses,
+    ScoringReliability,
+)
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
     ExplanationStatus,
@@ -85,7 +90,8 @@ class SqliteOfferScoreStore:
                 """
                 SELECT status, score, dimension_scores, explanation,
                        strengths, unmet_requirements, criteria_fingerprint,
-                       explanation_status, explanation_fields
+                       explanation_status, explanation_fields,
+                       dimension_statuses, scoring_reliability, scoring_fingerprint
                 FROM offer_scores
                 WHERE linkedin_id = ?
                 """,
@@ -190,19 +196,43 @@ class SqliteOfferScoreStore:
             )
             conn.commit()
 
-    def collection_skip_plan(self, *, criteria_fingerprint: str) -> CollectionSkipPlan:
+    def scored_ids_for_fingerprint(self, scoring_fingerprint: str) -> frozenset[str]:
         with self._connection() as conn:
             rows = conn.execute(
                 """
-                SELECT linkedin_id, status, criteria_fingerprint
+                SELECT linkedin_id
+                FROM offer_scores
+                WHERE status IN (?, ?)
+                  AND scoring_fingerprint = ?
+                """,
+                (
+                    OfferScoreStatus.SEEN.value,
+                    OfferScoreStatus.DISCARDED.value,
+                    scoring_fingerprint,
+                ),
+            ).fetchall()
+        return frozenset(str(row[0]) for row in rows)
+
+    def collection_skip_plan(
+        self,
+        *,
+        criteria_fingerprint: str,
+        scoring_fingerprint: str = "",
+    ) -> CollectionSkipPlan:
+        with self._connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT linkedin_id, status, criteria_fingerprint, scoring_fingerprint
                 FROM offer_scores
                 """
             ).fetchall()
         scored: set[str] = set()
         excluded: set[str] = set()
-        for linkedin_id, status, fingerprint in rows:
+        for linkedin_id, status, fingerprint, scoring_fp in rows:
             if status in _SCORED_STATUSES:
-                scored.add(linkedin_id)
+                if scoring_fingerprint and str(scoring_fp or "") != scoring_fingerprint:
+                    continue
+                scored.add(str(linkedin_id))
                 continue
             if (
                 status == OfferScoreStatus.EXCLUDED.value
@@ -240,6 +270,10 @@ class SqliteOfferScoreStore:
             fit.dimension_scores.model_dump(),
             ensure_ascii=False,
         )
+        status_blob = json.dumps(
+            fit.dimension_statuses.model_dump(mode="json"),
+            ensure_ascii=False,
+        )
         conn.execute(
             """
             INSERT INTO offer_scores (
@@ -253,8 +287,11 @@ class SqliteOfferScoreStore:
                 updated_at,
                 criteria_fingerprint,
                 explanation_status,
-                explanation_fields
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
+                explanation_fields,
+                dimension_statuses,
+                scoring_reliability,
+                scoring_fingerprint
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)
             ON CONFLICT(linkedin_id) DO UPDATE SET
                 status = excluded.status,
                 score = excluded.score,
@@ -265,6 +302,9 @@ class SqliteOfferScoreStore:
                 updated_at = excluded.updated_at,
                 explanation_status = excluded.explanation_status,
                 explanation_fields = excluded.explanation_fields,
+                dimension_statuses = excluded.dimension_statuses,
+                scoring_reliability = excluded.scoring_reliability,
+                scoring_fingerprint = excluded.scoring_fingerprint,
                 criteria_fingerprint = CASE
                     WHEN excluded.status = 'excluded'
                         THEN excluded.criteria_fingerprint
@@ -282,6 +322,9 @@ class SqliteOfferScoreStore:
                 updated_at,
                 fit.explanation_status.value,
                 _encode_explanation_fields(fit.explanation_fields),
+                status_blob,
+                fit.scoring_reliability.value,
+                fit.scoring_fingerprint,
             ),
         )
 
@@ -313,6 +356,9 @@ class SqliteOfferScoreStore:
         _ensure_criteria_fingerprint_column(conn)
         _ensure_explanation_status_column(conn)
         _ensure_explanation_fields_column(conn)
+        _ensure_dimension_statuses_column(conn)
+        _ensure_scoring_reliability_column(conn)
+        _ensure_scoring_fingerprint_column(conn)
         _migrate_legacy_explanation_status(conn)
         _migrate_detail_failures_marked_as_excluded(conn)
         conn.commit()
@@ -349,6 +395,9 @@ def _row_to_record(linkedin_id: str, row: tuple[object, ...]) -> OfferScoreRecor
         criteria_fingerprint,
         explanation_status_raw,
         explanation_fields_raw,
+        dimension_statuses_raw,
+        scoring_reliability_raw,
+        scoring_fingerprint_raw,
     ) = row
     explanation_status = _normalize_explanation_status(
         status=str(status_raw),
@@ -377,6 +426,11 @@ def _row_to_record(linkedin_id: str, row: tuple[object, ...]) -> OfferScoreRecor
             strengths_raw=str(strengths_raw),
             unmet_raw=str(unmet_raw),
         ),
+        dimension_statuses=_decode_dimension_statuses(str(dimension_statuses_raw)),
+        scoring_reliability=_decode_scoring_reliability(
+            str(scoring_reliability_raw or "")
+        ),
+        scoring_fingerprint=str(scoring_fingerprint_raw or ""),
     )
 
 
@@ -511,6 +565,64 @@ def _decode_explanation_fields(
         return ExplanationFieldStatuses.model_validate(data)
     except ValueError:
         return ExplanationFieldStatuses.uniform(fallback_status)
+
+
+def _ensure_dimension_statuses_column(conn: sqlite3.Connection) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(offer_scores)")}
+    if "dimension_statuses" in columns:
+        return
+    conn.execute(
+        """
+        ALTER TABLE offer_scores
+        ADD COLUMN dimension_statuses TEXT NOT NULL DEFAULT '{}'
+        """
+    )
+
+
+def _ensure_scoring_reliability_column(conn: sqlite3.Connection) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(offer_scores)")}
+    if "scoring_reliability" in columns:
+        return
+    conn.execute(
+        """
+        ALTER TABLE offer_scores
+        ADD COLUMN scoring_reliability TEXT NOT NULL DEFAULT 'legacy'
+        """
+    )
+
+
+def _ensure_scoring_fingerprint_column(conn: sqlite3.Connection) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(offer_scores)")}
+    if "scoring_fingerprint" in columns:
+        return
+    conn.execute(
+        """
+        ALTER TABLE offer_scores
+        ADD COLUMN scoring_fingerprint TEXT NOT NULL DEFAULT ''
+        """
+    )
+
+
+def _decode_scoring_reliability(raw: str) -> ScoringReliability:
+    if not raw.strip():
+        return ScoringReliability.LEGACY
+    try:
+        return ScoringReliability(raw.strip())
+    except ValueError:
+        return ScoringReliability.LEGACY
+
+
+def _decode_dimension_statuses(raw: str) -> OfferDimensionStatuses:
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        data = {}
+    if not isinstance(data, dict) or not data:
+        return OfferDimensionStatuses.uniform(DimensionValueStatus.LEGACY)
+    try:
+        return OfferDimensionStatuses.model_validate(data)
+    except ValueError:
+        return OfferDimensionStatuses.uniform(DimensionValueStatus.LEGACY)
 
 
 def _decode_dimension_scores(raw: str) -> OfferDimensionScores:

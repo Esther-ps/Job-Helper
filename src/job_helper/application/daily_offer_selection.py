@@ -40,7 +40,10 @@ from job_helper.application.selection_diagnostics import (
     resolve_empty_message,
 )
 from job_helper.domain.criteria import Criteria
-from job_helper.domain.criteria_fingerprint import exclusion_criteria_fingerprint
+from job_helper.domain.criteria_fingerprint import (
+    exclusion_criteria_fingerprint,
+    scoring_criteria_fingerprint,
+)
 from job_helper.domain.human_pacer import between_steps_delay, startup_delay
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.offer_fit import (
@@ -138,8 +141,10 @@ def run_daily_offer_selection(
     try:
         try:
             criteria_fingerprint = exclusion_criteria_fingerprint(criteria)
+            scoring_fingerprint = scoring_criteria_fingerprint(criteria)
             skip_plan = score_store.collection_skip_plan(
                 criteria_fingerprint=criteria_fingerprint,
+                scoring_fingerprint=scoring_fingerprint,
             )
         except DomainError:
             raise

@@ -77,7 +77,7 @@ def _criteria(*, fit_threshold: int = 70) -> Criteria:
 
 _PROFILE_GOOD = """## Stack
 
-### Dominado
+### En aprendizaje
 
 Python
 
@@ -174,6 +174,9 @@ class FakeOfferScoreStore:
             strengths=fit.strengths,
             unmet_requirements=fit.unmet_requirements,
             explanation_status=fit.explanation_status,
+            dimension_statuses=fit.dimension_statuses,
+            scoring_reliability=fit.scoring_reliability,
+            scoring_fingerprint=fit.scoring_fingerprint,
         )
 
     def record_exclusion(
@@ -200,7 +203,12 @@ class FakeOfferScoreStore:
             criteria_fingerprint=criteria_fingerprint,
         )
 
-    def collection_skip_plan(self, *, criteria_fingerprint: str):
+    def collection_skip_plan(
+        self,
+        *,
+        criteria_fingerprint: str,
+        scoring_fingerprint: str = "",
+    ):
         from job_helper.application.collection_skip import CollectionSkipPlan
 
         excluded = {
@@ -208,8 +216,9 @@ class FakeOfferScoreStore:
             for linkedin_id, fingerprint in self._exclusions.items()
             if fingerprint == criteria_fingerprint
         }
+        scored = self.scored_ids_for_fingerprint(scoring_fingerprint)
         return CollectionSkipPlan(
-            scored=self.seen_ids(),
+            scored=scored,
             excluded=frozenset(excluded),
         )
 
@@ -235,6 +244,16 @@ class FakeOfferScoreStore:
             linkedin_id
             for linkedin_id, record in self._records.items()
             if record.status in {OfferScoreStatus.SEEN, OfferScoreStatus.DISCARDED}
+        )
+
+    def scored_ids_for_fingerprint(self, scoring_fingerprint: str) -> frozenset[str]:
+        if self._fail_seen_ids:
+            raise RuntimeError("fallo al leer ids")
+        return frozenset(
+            linkedin_id
+            for linkedin_id, record in self._records.items()
+            if record.status in {OfferScoreStatus.SEEN, OfferScoreStatus.DISCARDED}
+            and record.scoring_fingerprint == scoring_fingerprint
         )
 
 
@@ -591,7 +610,10 @@ def test_dimension_scores_attached_to_fit() -> None:
 
 def test_already_persisted_id_skips_explainer() -> None:
     offer = _card("known")
+    criteria = _criteria()
     store = FakeOfferScoreStore()
+    from job_helper.domain.criteria_fingerprint import scoring_criteria_fingerprint
+
     prior = build_offer_fit(
         offer=offer,
         score=60,
@@ -600,6 +622,7 @@ def test_already_persisted_id_skips_explainer() -> None:
         strengths=(),
         unmet_requirements=(),
         fit_threshold=70,
+        scoring_fingerprint=scoring_criteria_fingerprint(criteria),
     )
     store.put(prior)
     explainer = FakeFitExplainer()
@@ -610,6 +633,7 @@ def test_already_persisted_id_skips_explainer() -> None:
         fit_explainer=explainer,
         score_store=store,
         offer_memory=memory,
+        criteria=criteria,
     )
 
     assert result == ()

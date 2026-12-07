@@ -18,6 +18,7 @@ from job_helper.domain.offer_fit import (
     filter_by_fit_threshold,
     sort_by_score_desc,
 )
+from job_helper.domain.criteria_fingerprint import scoring_criteria_fingerprint
 from job_helper.domain.offer_scoring import score_offer
 from job_helper.domain.sensitive_text import redact_contact_text
 from job_helper.shared.errors import DomainError
@@ -86,8 +87,9 @@ def score_offers(
     persist: bool = True,
 ) -> ScoreOffersResult:
     """Puntúa con reglas de dominio, persiste opcionalmente y filtra por umbral."""
+    scoring_fingerprint = scoring_criteria_fingerprint(criteria)
     try:
-        known = score_store.seen_ids()
+        known = score_store.scored_ids_for_fingerprint(scoring_fingerprint)
     except DomainError:
         raise
     except Exception as cause:
@@ -128,6 +130,9 @@ def score_offers(
             offer=offer,
             score=breakdown.total,
             dimension_scores=breakdown.dimensions,
+            dimension_statuses=breakdown.dimension_statuses,
+            scoring_reliability=breakdown.scoring_reliability,
+            scoring_fingerprint=scoring_fingerprint,
             explanation=explanation,
             strengths=strengths,
             unmet_requirements=unmet,

@@ -24,6 +24,11 @@ from job_helper.application.selection_diagnostics import (
     outcome_headline,
 )
 from job_helper.domain.job_detail_discard import discard_reason_label
+from job_helper.domain.dimension_status import (
+    DimensionValueStatus,
+    OfferDimensionStatuses,
+    ScoringReliability,
+)
 from job_helper.domain.job_offer import WorkModality
 from job_helper.domain.offer_fit import (
     ExplanationStatus,
@@ -40,7 +45,7 @@ _RUN_RESULT_LABELS: dict[str, str] = {
 
 _DIMENSION_LABELS: dict[str, str] = {
     "stack_fit": "Encaje técnico",
-    "seniority": "Experiencia",
+    "seniority": "Nivel de experiencia (seniority)",
     "modality_and_location": "Modalidad y ubicación",
     "salary": "Salario",
     "company_trust": "Confianza en la empresa",
@@ -89,6 +94,8 @@ _STYLE = """
   margin: 0.75rem 0; border-radius: 4px; }
 .jh-error { background: #fef2f2; border-left: 4px solid #dc2626; padding: 0.75rem 1rem;
   margin: 0.75rem 0; border-radius: 4px; }
+.jh-dim-unknown .jh-bar-fill { background: #9ca3af; }
+.jh-dim-tag { font-size: 0.75rem; color: #6b7280; margin-left: 0.35rem; }
 </style>
 """
 
@@ -339,12 +346,18 @@ def _render_summary_block(summary: SelectionSummary) -> str:
 
 def _render_offer_card(fit: OfferFit) -> str:
     offer = fit.offer
-    modality = _MODALITY_LABELS.get(offer.modality, offer.modality.value)
+    if offer.modality is WorkModality.UNKNOWN:
+        modality = _meta_field("", missing_label="Modalidad no disponible")
+    else:
+        modality = html.escape(
+            _MODALITY_LABELS.get(offer.modality, offer.modality.value)
+        )
     safe_href = safe_offer_href(offer.url)
     title = html.escape(offer.title)
-    company = html.escape(offer.company)
-    location = html.escape(offer.location)
-    dims_html = _render_dimensions(fit.dimension_scores)
+    company = _meta_field(offer.company, missing_label="Empresa no disponible")
+    location = _meta_field(offer.location, missing_label="Ubicación no disponible")
+    dims_html = _render_dimensions(fit.dimension_scores, fit.dimension_statuses)
+    reliability_html = _render_scoring_reliability(fit.scoring_reliability)
     explanation = _render_text_section(
         "Explicación del encaje",
         _format_text_field(
@@ -369,8 +382,9 @@ def _render_offer_card(fit: OfferFit) -> str:
     return (
         "<div class='jh-card'>"
         f"<h3>{title}</h3>"
-        f"<div class='jh-meta'>{company} · {location} · {html.escape(modality)}</div>"
+        f"<div class='jh-meta'>{company} · {location} · {modality}</div>"
         f"<div class='jh-score-total'>Puntuación total: {fit.score} / 100</div>"
+        f"{reliability_html}"
         f"{_render_offer_link(safe_href)}"
         f"{dims_html}"
         f"{explanation}{strengths}{gaps}"
@@ -391,14 +405,51 @@ def _render_offer_link(safe_href: str | None) -> str:
     )
 
 
-def _render_dimensions(dims: OfferDimensionScores) -> str:
+def _meta_field(value: str, *, missing_label: str) -> str:
+    if value.strip():
+        return html.escape(value.strip())
+    return f"<span class='jh-muted'>{html.escape(missing_label)}</span>"
+
+
+def _render_scoring_reliability(reliability: ScoringReliability) -> str:
+    if reliability is ScoringReliability.HIGH:
+        return ""
+    if reliability is ScoringReliability.LEGACY:
+        return (
+            "<div class='jh-alert'>Puntuación guardada con la rúbrica anterior. "
+            "Ejecuta de nuevo la selección para recalcular con las reglas actuales.</div>"
+        )
+    return (
+        "<div class='jh-alert'>La puntuación depende de muchos datos no disponibles "
+        "en la ficha; interpreta el total con cautela.</div>"
+    )
+
+
+def _dimension_status_label(status: DimensionValueStatus) -> str:
+    if status is DimensionValueStatus.EVALUATED:
+        return ""
+    if status is DimensionValueStatus.LEGACY:
+        return " (rúbrica anterior)"
+    return " (sin dato)"
+
+
+def _render_dimensions(
+    dims: OfferDimensionScores,
+    statuses: OfferDimensionStatuses,
+) -> str:
     rows: list[str] = []
     for field, label in _DIMENSION_LABELS.items():
         value = getattr(dims, field)
+        status = getattr(statuses, field)
         width = max(0, min(100, value))
+        tag = _dimension_status_label(status)
+        dim_class = "jh-dim jh-dim-unknown" if status is not DimensionValueStatus.EVALUATED else "jh-dim"
+        tag_html = (
+            f"<span class='jh-dim-tag'>{html.escape(tag.strip())}</span>" if tag else ""
+        )
         rows.append(
-            "<div class='jh-dim'>"
-            f"<div class='jh-dim-label'>{html.escape(label)}: {value}</div>"
+            f"<div class='{dim_class}'>"
+            f"<div class='jh-dim-label'>{html.escape(label)}: {value}{tag_html}</div>"
             "<div class='jh-bar-bg'>"
             f"<div class='jh-bar-fill' style='width:{width}%'></div>"
             "</div></div>"

@@ -24,6 +24,8 @@ from job_helper.domain.job_detail_discard import (
     discard_reason_label,
 )
 from job_helper.domain.job_offer import JobOffer
+from job_helper.domain.offer_detail import extract_offer_detail
+from job_helper.domain.work_modality_inference import enrich_offer_modality
 from job_helper.infrastructure.browser.linkedin_detail_debug import (
     save_job_detail_html,
 )
@@ -221,7 +223,26 @@ class LinkedInOfferSource:
             if not detail.description.strip():
                 self._raise_detail_discard(card=card, html=html)
         self._sleep(offer_reading_delay(detail.description))
-        return detail
+        html = self._driver.html()
+        return _apply_detail_metadata(detail, html=html)
+
+
+def _apply_detail_metadata(detail: JobOffer, *, html: str) -> JobOffer:
+    """Añade señales de empresa y modalidad inferida sin inventar texto visible."""
+    extracted = extract_offer_detail(html)
+    updates: dict[str, object] = {}
+    if extracted.company_trust_signals:
+        updates["company_trust_signals"] = tuple(
+            str(signal) for signal in extracted.company_trust_signals
+        )
+    if extracted.company_size is not None:
+        updates["company_employee_range"] = extracted.company_size
+    updates["modality"] = enrich_offer_modality(
+        modality=detail.modality,
+        title=detail.title,
+        description=detail.description,
+    )
+    return detail.model_copy(update=updates)
 
 
 def build_linkedin_offer_source(

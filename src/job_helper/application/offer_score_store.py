@@ -11,6 +11,10 @@ from job_helper.application.recovery_snapshot import (
     RecoverySelectionSnapshot,
 )
 from job_helper.domain.model import DomainModel
+from job_helper.domain.dimension_status import (
+    OfferDimensionStatuses,
+    ScoringReliability,
+)
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
     ExplanationStatus,
@@ -31,6 +35,9 @@ class OfferScoreRecord(DomainModel):
     explanation_status: ExplanationStatus = ExplanationStatus.NOT_EVALUATED
     explanation_fields: ExplanationFieldStatuses | None = None
     criteria_fingerprint: str = ""
+    dimension_statuses: OfferDimensionStatuses | None = None
+    scoring_reliability: ScoringReliability = ScoringReliability.LEGACY
+    scoring_fingerprint: str = ""
 
 
 @runtime_checkable
@@ -62,3 +69,5 @@ class OfferScoreStore(Protocol):
     ) -> CollectionSkipPlan: ...
 
     def seen_ids(self) -> frozenset[str]: ...
+
+    def scored_ids_for_fingerprint(self, scoring_fingerprint: str) -> frozenset[str]: ...

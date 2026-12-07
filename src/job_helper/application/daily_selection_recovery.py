@@ -14,6 +14,7 @@ from job_helper.application.recovery_snapshot import (
 )
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer, WorkModality
+from job_helper.domain.dimension_status import DimensionValueStatus, OfferDimensionStatuses
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
     OfferFit,
@@ -116,6 +117,10 @@ def recover_selection_from_store(
                 offer=offer,
                 score=record.score,
                 dimension_scores=record.dimension_scores,
+                dimension_statuses=record.dimension_statuses
+                or OfferDimensionStatuses.uniform(DimensionValueStatus.LEGACY),
+                scoring_reliability=record.scoring_reliability,
+                scoring_fingerprint=record.scoring_fingerprint,
                 explanation=record.explanation,
                 strengths=record.strengths,
                 unmet_requirements=record.unmet_requirements,
