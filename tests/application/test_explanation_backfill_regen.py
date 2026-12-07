@@ -37,7 +37,7 @@ class _StubExplainer(FitExplainer):
         del criteria, profile_text, dimension_scores, dimension_statuses
         return FitExplanation(
             explanation=(
-                f"Ficha limitada; referencia de puntuación {score} para {offer.linkedin_id}."
+                f"Ficha limitada; puntuación {score} para oferta {offer.linkedin_id}."
             ),
             strengths=(),
             unmet_requirements=(),

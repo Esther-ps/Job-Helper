@@ -6,15 +6,15 @@ job-helper se ejecuta en el Windows local. El código Python vive bajo `src/job_
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter Notebook (`daily_shortlist.ipynb`); solo llama a `composition.py` (HTML en `application/notebook_*.py`). Modo prueba usa `data/notebook-prueba` aislado; recupera shortlist guardada si la pasada no puntuó ofertas nuevas. Rutas vía `application/project_root.py` |
-| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `RunLock`, `OfferSource`, `FitExplainer`, `OfferScoreStore`, `OfferMemory`; `RunBrake`, `build_run_brake`, `collect_offers`, `score_offers`, `run_daily_offer_selection`. El flujo diario pasa `collection_skip_plan` (puntuadas + exclusiones por criterios; no `detail_unreadable`) a `collect_offers` y luego `score_offers` |
+| Presentación | `notebooks/*.ipynb` | Interfaz Jupyter Notebook (`daily_shortlist.ipynb`); solo llama a `composition.py` (HTML en `application/notebook_*.py`, cartas en `application/notebook_cover_letter.py`). Modo prueba usa `data/notebook-prueba` aislado; Groq opcional (`prueba_groq_enabled`, desactivado por defecto); recupera shortlist guardada si la pasada no puntuó ofertas nuevas. Rutas vía `application/project_root.py` |
+| Aplicación | `src/job_helper/application/**` | Puertos `BrowserSession`, `RunBlocker`, `RunLogWriter`, `RunLock`, `OfferSource`, `FitExplainer`, `CoverLetterGenerator`, `OfferScoreStore`, `OfferMemory`; `RunBrake`, `build_run_brake`, `collect_offers`, `score_offers`, `run_daily_offer_selection`, `generate_cover_letter` (bajo demanda, sin tocar SQLite). El flujo diario pasa `collection_skip_plan` (puntuadas + exclusiones por criterios; no `detail_unreadable`) a `collect_offers` y luego `score_offers` |
 | Dominio | `src/job_helper/domain/**` | `JobOffer`, `OfferFit`, `score_offer`, `Criteria`, exclusiones, deduplicación, `VolumeBudget`, `build_linkedin_search_url`, `human_pacer`, `session_policy`, `risk_signal` |
-| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `profile`, `run_block`, `run_log`, `file_offer_source`, `offer_score_sqlite`. `ai/`: `GroqFitExplainer`, `Mem0OfferMemory` (FastEmbed); LangChain y LangGraph previstos |
+| Infraestructura | `src/job_helper/infrastructure/**` | `browser/`: `ChromeSession`, `port_lease`, `sleep`, `page_driver`, `offer_page_parse`, `linkedin_offer_source`. `storage/`: `criteria`, `profile`, `run_block`, `run_log`, `file_offer_source`, `offer_score_sqlite`. `ai/`: `GroqFitExplainer`, `GroqCoverLetterGenerator`, `Mem0OfferMemory` (FastEmbed); LangChain y LangGraph previstos |
 | Shared | `src/job_helper/shared/**` | Catálogo de errores transversal |
 | Platform | — | Playwright como dependencia; no es código fuente |
 | Raíz de composición | `src/job_helper/composition.py` | `build_app`, `JobHelperApp.run_daily_selection`, `load_recovered_selection`; `FileRunLock` en `data/run.lock`; LinkedIn (`ChromeSession` + `linkedin_offer_source`) o ficheros (`file_offer_source`, sin Groq ni Mem0). Cierre Chrome y registro tras el caso de uso; `DailySelectionIncompleteError` si la selección existe pero falla cierre o log. Fallos de preparación: `record_preparation_failure` → `failed` |
 | Pruebas | `tests/**` | `tests/domain/`, `tests/application/`, `tests/infrastructure/`; dobles de `FitExplainer` y `OfferMemory` sin red |
-| Plantillas locales | `profile.example.md`, `criteria.example.yaml` | Raíz, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
+| Plantillas locales | `profile.example.md`, `criteria.example.yaml`, `templates/cover_letter.md` | Raíz o `templates/`, fuera de capas. `profile.md` y `criteria.yaml` no se versionan. |
 
 ## Módulos
 
@@ -117,6 +117,7 @@ El adaptador `linkedin_offer_source` valida URLs de ficha. En modo **interactivo
 | Puerto `OfferScoreStore` | `application/offer_score_store.py` |
 | Puerto `OfferMemory` | `application/offer_memory.py` |
 | Adaptador Groq (`GroqFitExplainer`) | `infrastructure/ai/groq_fit_model.py`. `open_fit_explainer` devuelve `None` si falta configuración o falla la inicialización del cliente SDK. |
+| Carta de presentación (`generate_cover_letter`) | `application/cover_letter_service.py`; validación sintáctica en `application/cover_letter_validator.py` (solo es/en); contrastación con perfil en `application/cover_letter_grounding.py` y `application/cover_letter_profile_evidence.py`; PII de salida en `domain/cover_letter_prompt_sanitizer.py` (`cover_letter_output_has_forbidden_pii`); saneamiento de prompt en el mismo módulo; UI en `application/notebook_cover_letter.py` y `application/notebook_cover_letter_session.py` (borradores por oferta); portapapeles Windows nativo en `application/notebook_clipboard.py` (manual en Docker); exportación en `application/cover_letter_export.py`. Puerto `CoverLetterGenerator`; adaptador `GroqCoverLetterGenerator`. No escribe en SQLite ni en `runs.jsonl`. |
 | Mem0 local (FastEmbed) | `infrastructure/ai/mem0_offer_memory.py` |
 | SQLite de puntuaciones (estado operativo) | `infrastructure/storage/offer_score_sqlite.py` |
 
