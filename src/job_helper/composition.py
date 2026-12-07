@@ -171,6 +171,7 @@ class JobHelperApp:
                 source = build_linkedin_offer_source(
                     new_page=session.new_page,
                     brake=brake,
+                    data_dir=self.data_dir,
                 )
                 outcome = run_daily_offer_selection(
                     criteria=criteria,

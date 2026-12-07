@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from enum import StrEnum
+from pathlib import Path
 
 from job_helper.application.browser_session import BrowserSessionError
 from job_helper.application.offer_source import OfferSource
@@ -100,9 +101,11 @@ class LinkedInOfferSource:
         on_startup: Callable[[], float] = startup_delay,
         sleeper: Callable[[float], None] = sleep,
         search_mode: LinkedInSearchMode | str = LinkedInSearchMode.INTERACTIVE,
+        data_dir: Path | str | None = None,
     ) -> None:
         self._driver = driver
         self._brake = brake
+        self._data_dir = Path(data_dir) if data_dir is not None else None
         self._between_steps = between_steps
         self._reading = reading
         self._on_startup = on_startup
@@ -157,7 +160,12 @@ class LinkedInOfferSource:
                 url=self._driver.current_url(),
                 linkedin_id=card.linkedin_id,
             )
-        save_job_detail_html(linkedin_id=card.linkedin_id, html=html)
+        if self._data_dir is not None:
+            save_job_detail_html(
+                linkedin_id=card.linkedin_id,
+                html=html,
+                data_root=self._data_dir,
+            )
         raise BrowserSessionError(
             message=discard_reason_label(reason),
             discard_reason=reason.value,
@@ -222,6 +230,7 @@ def build_linkedin_offer_source(
     brake: RunBrake,
     sleeper: Callable[[float], None] = sleep,
     search_mode: LinkedInSearchMode | str = LinkedInSearchMode.INTERACTIVE,
+    data_dir: Path | str | None = None,
 ) -> OfferSource:
     driver = PageDriver(new_page, sleeper=sleeper)
     return LinkedInOfferSource(
@@ -229,4 +238,5 @@ def build_linkedin_offer_source(
         brake=brake,
         sleeper=sleeper,
         search_mode=search_mode,
+        data_dir=data_dir,
     )

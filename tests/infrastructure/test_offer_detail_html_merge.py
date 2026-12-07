@@ -40,6 +40,16 @@ def test_heading_only_fixture_live_parser_empty_merged_succeeds() -> None:
     assert "Formación anual" not in detail.description
 
 
+def test_acerca_empleo_fixture_merged_without_legacy_markup() -> None:
+    html = (_FIXTURES / "job_detail_acerca_empleo.html").read_text(encoding="utf-8")
+    assert not extract_live_job_description(html).strip()
+    detail = parse_job_detail_merged(html, fallback=_card())
+    assert "SQL" in detail.description
+    assert "Python" in detail.description
+    assert "Bono formación" not in detail.description
+    assert "fabrica herramientas" not in detail.description.lower()
+
+
 def test_merged_prefers_heading_sections_over_raw_markup_noise() -> None:
     html = (_FIXTURES / "job_detail_ventura.html").read_text(encoding="utf-8")
     text = extract_description_from_detail_html(html)

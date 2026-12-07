@@ -18,7 +18,12 @@ CompanyTrustSignal = Literal[
     "repost",
 ]
 
-_DESCRIPTION_HEADING: Final = normalize_text("Descripción")
+_DESCRIPTION_HEADINGS: Final = (
+    normalize_text("Descripción"),
+    normalize_text("Acerca del empleo"),
+    normalize_text("About the job"),
+)
+_DESCRIPTION_HEADING_SET: Final = frozenset(_DESCRIPTION_HEADINGS)
 _HIRING_TEAM_HEADING: Final = normalize_text("Conoce al equipo de contratación")
 
 _WHITESPACE_RE: Final = re.compile(r"\s+")
@@ -131,7 +136,7 @@ def extract_offer_detail(html: str) -> OfferDetail:
     units = _collect_units(builder.root)
     signals, size = _trust_signals_and_size(_outside_text(units))
     return OfferDetail(
-        description=_section_text(units, _DESCRIPTION_HEADING),
+        description=_description_text(units),
         hiring_contact=_section_text(units, _HIRING_TEAM_HEADING),
         company_trust_signals=signals,
         company_size=size,
@@ -286,7 +291,10 @@ def _outside_text(units: list[_Unit]) -> str:
     for unit in units:
         if unit.is_heading:
             normalized = normalize_text(unit.text)
-            skipping = normalized in (_DESCRIPTION_HEADING, _HIRING_TEAM_HEADING)
+            skipping = (
+                normalized in _DESCRIPTION_HEADING_SET
+                or normalized == _HIRING_TEAM_HEADING
+            )
             if skipping:
                 continue
         elif skipping:
@@ -326,6 +334,15 @@ def _employee_range(match: re.Match[str]) -> tuple[int, int]:
 
 def _to_int(value: str) -> int:
     return int(re.sub(r"[.,]", "", value))
+
+
+def _description_text(units: list[_Unit]) -> str | None:
+    """Texto bajo el primer encabezado de descripción reconocido."""
+    for heading in _DESCRIPTION_HEADINGS:
+        text = _section_text(units, heading)
+        if text:
+            return text
+    return None
 
 
 def _section_text(units: list[_Unit], heading: str) -> str | None:

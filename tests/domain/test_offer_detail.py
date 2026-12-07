@@ -26,6 +26,33 @@ def test_detail_fixture_matches_section_boundaries() -> None:
     assert "hace productos" not in (detail.hiring_contact or "")
 
 
+def test_acerca_empleo_heading_extracts_full_description_without_other_sections() -> (
+    None
+):
+    html = (_FIXTURES / "job_detail_acerca_empleo.html").read_text(encoding="utf-8")
+    detail = extract_offer_detail(html)
+
+    assert detail.description == (
+        "Diseñar informes con SQL y Python para equipos internos. "
+        "SQL Python Comunicación Modalidad híbrida: dos días por semana en oficina."
+    )
+    assert "Bono formación" not in (detail.description or "")
+    assert "fabrica herramientas" not in (detail.description or "").lower()
+    assert detail.hiring_contact is not None
+    assert "Marta Ruiz" in detail.hiring_contact
+
+
+def test_descripcion_heading_preferred_when_both_present() -> None:
+    html = """
+      <h2>Acerca del empleo</h2><p>Texto corto de respaldo.</p>
+      <h2>Descripción</h2><p>Texto oficial de la descripción.</p>
+      <h2>Beneficios</h2><p>Extras.</p>
+    """
+    detail = extract_offer_detail(html)
+    assert detail.description == "Texto oficial de la descripción."
+    assert "respaldo" not in (detail.description or "")
+
+
 def test_heading_only_html_without_linkedin_css_classes() -> None:
     html = (_FIXTURES / "job_detail_heading.html").read_text(encoding="utf-8")
     detail = extract_offer_detail(html)
