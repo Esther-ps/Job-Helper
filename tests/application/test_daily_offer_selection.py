@@ -100,7 +100,7 @@ Python
 
 ## Experiencia
 
-mid remoto
+**Backend (mid):** varios años en APIs remotas.
 """
 
 

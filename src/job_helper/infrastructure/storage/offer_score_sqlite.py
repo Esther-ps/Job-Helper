@@ -27,6 +27,7 @@ from job_helper.domain.offer_fit import (
     OfferFit,
     OfferScoreStatus,
 )
+from job_helper.domain.offer_snapshot import snapshot_job_offer
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS offer_scores (
@@ -91,7 +92,8 @@ class SqliteOfferScoreStore:
                 SELECT status, score, dimension_scores, explanation,
                        strengths, unmet_requirements, criteria_fingerprint,
                        explanation_status, explanation_fields,
-                       dimension_statuses, scoring_reliability, scoring_fingerprint
+                       dimension_statuses, scoring_reliability, scoring_fingerprint,
+                       offer_snapshot
                 FROM offer_scores
                 WHERE linkedin_id = ?
                 """,
@@ -290,8 +292,9 @@ class SqliteOfferScoreStore:
                 explanation_fields,
                 dimension_statuses,
                 scoring_reliability,
-                scoring_fingerprint
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)
+                scoring_fingerprint,
+                offer_snapshot
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)
             ON CONFLICT(linkedin_id) DO UPDATE SET
                 status = excluded.status,
                 score = excluded.score,
@@ -305,6 +308,19 @@ class SqliteOfferScoreStore:
                 dimension_statuses = excluded.dimension_statuses,
                 scoring_reliability = excluded.scoring_reliability,
                 scoring_fingerprint = excluded.scoring_fingerprint,
+                offer_snapshot = CASE
+                    WHEN excluded.offer_snapshot != ''
+                     AND (
+                        length(trim(json_extract(
+                            excluded.offer_snapshot, '$.title'
+                        ))) > 0
+                        OR length(trim(json_extract(
+                            excluded.offer_snapshot, '$.description'
+                        ))) > 0
+                     )
+                        THEN excluded.offer_snapshot
+                    ELSE offer_scores.offer_snapshot
+                END,
                 criteria_fingerprint = CASE
                     WHEN excluded.status = 'excluded'
                         THEN excluded.criteria_fingerprint
@@ -325,8 +341,43 @@ class SqliteOfferScoreStore:
                 status_blob,
                 fit.scoring_reliability.value,
                 fit.scoring_fingerprint,
+                snapshot_job_offer(fit.offer),
             ),
         )
+
+    def list_scored_records(self) -> tuple[OfferScoreRecord, ...]:
+        with self._connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT linkedin_id, status, score, dimension_scores, explanation,
+                       strengths, unmet_requirements, criteria_fingerprint,
+                       explanation_status, explanation_fields,
+                       dimension_statuses, scoring_reliability, scoring_fingerprint,
+                       offer_snapshot
+                FROM offer_scores
+                WHERE status IN (?, ?)
+                """,
+                (
+                    OfferScoreStatus.SEEN.value,
+                    OfferScoreStatus.DISCARDED.value,
+                ),
+            ).fetchall()
+        return tuple(_row_to_record(str(row[0]), row[1:]) for row in rows)
+
+    def offer_snapshot_for(self, linkedin_id: str) -> str:
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT offer_snapshot FROM offer_scores WHERE linkedin_id = ?",
+                (linkedin_id,),
+            ).fetchone()
+        if row is None:
+            return ""
+        return str(row[0] or "")
+
+    def clear_recovery_snapshot(self) -> None:
+        with self._connection() as conn:
+            conn.execute("DELETE FROM daily_selection_recovery WHERE id = 1")
+            conn.commit()
 
     def _write_recovery(
         self,
@@ -336,6 +387,7 @@ class SqliteOfferScoreStore:
         if isinstance(recovery, RecoveryKeep):
             return
         if not recovery.offers:
+            conn.execute("DELETE FROM daily_selection_recovery WHERE id = 1")
             return
         updated_at = _iso_utc(datetime.now(timezone.utc))
         payload = json.dumps(recovery.model_dump(mode="json"), ensure_ascii=False)
@@ -359,6 +411,7 @@ class SqliteOfferScoreStore:
         _ensure_dimension_statuses_column(conn)
         _ensure_scoring_reliability_column(conn)
         _ensure_scoring_fingerprint_column(conn)
+        _ensure_offer_snapshot_column(conn)
         _migrate_legacy_explanation_status(conn)
         _migrate_detail_failures_marked_as_excluded(conn)
         conn.commit()
@@ -398,7 +451,9 @@ def _row_to_record(linkedin_id: str, row: tuple[object, ...]) -> OfferScoreRecor
         dimension_statuses_raw,
         scoring_reliability_raw,
         scoring_fingerprint_raw,
+        offer_snapshot_raw,
     ) = row
+    del offer_snapshot_raw
     explanation_status = _normalize_explanation_status(
         status=str(status_raw),
         explanation=str(explanation),
@@ -599,6 +654,18 @@ def _ensure_scoring_fingerprint_column(conn: sqlite3.Connection) -> None:
         """
         ALTER TABLE offer_scores
         ADD COLUMN scoring_fingerprint TEXT NOT NULL DEFAULT ''
+        """
+    )
+
+
+def _ensure_offer_snapshot_column(conn: sqlite3.Connection) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(offer_scores)")}
+    if "offer_snapshot" in columns:
+        return
+    conn.execute(
+        """
+        ALTER TABLE offer_scores
+        ADD COLUMN offer_snapshot TEXT NOT NULL DEFAULT ''
         """
     )
 

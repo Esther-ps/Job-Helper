@@ -23,6 +23,7 @@ from job_helper.domain.offer_fit import (
     OfferFit,
     OfferScoreStatus,
 )
+from job_helper.domain.work_modality_inference import enrich_offer_modality
 
 
 def build_recovery_snapshot(
@@ -102,12 +103,17 @@ def recover_selection_from_store(
         fields = record.explanation_fields or ExplanationFieldStatuses.uniform(
             record.explanation_status
         )
+        modality = enrich_offer_modality(
+            modality=WorkModality(item.modality),
+            title=item.title,
+            description="",
+        )
         offer = JobOffer(
             linkedin_id=item.linkedin_id,
             title=item.title,
             company=item.company,
             location=item.location,
-            modality=WorkModality(item.modality),
+            modality=modality,
             description="",
             salary_annual_eur=None,
             seniority="",
@@ -135,6 +141,63 @@ def recover_selection_from_store(
     if not fits:
         return None
     return RecoveredDailySelection(offers=tuple(fits), empty_message="")
+
+
+def historical_offers_for_display(
+    score_store: OfferScoreStore,
+    *,
+    snapshot: RecoverySelectionSnapshot,
+    exclude_linkedin_ids: frozenset[str] = frozenset(),
+) -> tuple[OfferFit, ...]:
+    """Reconstruye ofertas del snapshot de recuperación solo para consulta."""
+    fits: list[OfferFit] = []
+    for item in snapshot.offers:
+        if item.linkedin_id in exclude_linkedin_ids:
+            continue
+        record = score_store.get(item.linkedin_id)
+        if record is None:
+            continue
+        if record.status is OfferScoreStatus.EXCLUDED:
+            continue
+        fields = record.explanation_fields or ExplanationFieldStatuses.uniform(
+            record.explanation_status
+        )
+        modality = enrich_offer_modality(
+            modality=WorkModality(item.modality),
+            title=item.title,
+            description="",
+        )
+        offer = JobOffer(
+            linkedin_id=item.linkedin_id,
+            title=item.title,
+            company=item.company,
+            location=item.location,
+            modality=modality,
+            description="",
+            salary_annual_eur=None,
+            seniority="",
+            contract_type="",
+            sector="",
+            url=item.url,
+        )
+        fits.append(
+            OfferFit(
+                offer=offer,
+                score=record.score,
+                dimension_scores=record.dimension_scores,
+                dimension_statuses=record.dimension_statuses
+                or OfferDimensionStatuses.uniform(DimensionValueStatus.LEGACY),
+                scoring_reliability=record.scoring_reliability,
+                scoring_fingerprint=record.scoring_fingerprint,
+                explanation=record.explanation,
+                strengths=record.strengths,
+                unmet_requirements=record.unmet_requirements,
+                status=record.status,
+                explanation_status=record.explanation_status,
+                explanation_fields=fields,
+            )
+        )
+    return tuple(fits)
 
 
 def _snapshot_offer(fit: OfferFit) -> RecoveryOfferSnapshot:

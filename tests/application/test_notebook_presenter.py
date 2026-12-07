@@ -118,7 +118,7 @@ def test_render_selection_shows_recovered_shortlist_banner() -> None:
         summary=summary,
         recovered_from_history=True,
     )
-    assert "shortlist guardada" in html_out.lower()
+    assert "historial" in html_out.lower()
     assert "jh-card" in html_out
 
 
@@ -147,7 +147,7 @@ def test_render_selection_lists_detail_discard_reasons() -> None:
                     DetailDiscardEntry("222", "content_unavailable"),
                 ),
             ),
-            scoring=ScoringDiagnostics(0, None, None, None, 0, 0),
+            scoring=ScoringDiagnostics(0, None, None, None, 0, 0, 0),
         ),
     )
     summary = build_selection_summary(
@@ -171,7 +171,7 @@ def test_render_selection_includes_diagnostics_table() -> None:
         empty_message="Se identificaron 4 ofertas, pero no se recogió ninguna.",
         diagnostics=SelectionDiagnostics(
             collection=CollectionDiagnostics(4, 1, 0, 2, 1, 0, 0),
-            scoring=ScoringDiagnostics(0, None, None, None, 0, 0),
+            scoring=ScoringDiagnostics(0, None, None, None, 0, 0, 0),
         ),
     )
     summary = build_selection_summary(
@@ -232,12 +232,12 @@ def test_one_broken_offer_card_does_not_hide_others(
     original = presenter_mod._render_offer_card
     call_count = 0
 
-    def flaky(fit: OfferFit) -> str:
+    def flaky(fit: OfferFit, **kwargs: object) -> str:
         nonlocal call_count
         call_count += 1
         if fit.offer.title == "Rota":
             raise ValueError("tarjeta rota")
-        return original(fit)
+        return original(fit, **kwargs)
 
     monkeypatch.setattr(presenter_mod, "_render_offer_card", flaky)
     html_out = render_selection_html(result, summary=summary)

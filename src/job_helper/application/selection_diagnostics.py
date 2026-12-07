@@ -37,6 +37,7 @@ class ScoringDiagnostics:
     average_score: float | None
     below_threshold: int
     selected: int
+    rescored_from_store: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +85,7 @@ def empty_collection_diagnostics() -> CollectionDiagnostics:
 
 
 def empty_scoring_diagnostics() -> ScoringDiagnostics:
-    return ScoringDiagnostics(0, None, None, None, 0, 0)
+    return ScoringDiagnostics(0, None, None, None, 0, 0, 0)
 
 
 def empty_selection_diagnostics() -> SelectionDiagnostics:
@@ -101,7 +102,7 @@ def build_scoring_diagnostics(
     selected_count: int,
 ) -> ScoringDiagnostics:
     if not batch:
-        return ScoringDiagnostics(0, None, None, None, 0, selected_count)
+        return ScoringDiagnostics(0, None, None, None, 0, selected_count, 0)
     scores = [fit.score for fit in batch]
     below = sum(1 for score in scores if score < fit_threshold)
     return ScoringDiagnostics(
@@ -111,6 +112,7 @@ def build_scoring_diagnostics(
         average_score=statistics.mean(scores),
         below_threshold=below,
         selected=selected_count,
+        rescored_from_store=0,
     )
 
 

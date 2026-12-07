@@ -26,6 +26,7 @@ class OfferScoreStatus(StrEnum):
 
 class ExplanationStatus(StrEnum):
     NOT_EVALUATED = "not_evaluated"
+    GENERATION_FAILED = "generation_failed"
     REJECTED = "rejected"
     PARTIALLY_REJECTED = "partially_rejected"
     EVALUATED = "evaluated"

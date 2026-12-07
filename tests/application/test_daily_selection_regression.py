@@ -597,7 +597,8 @@ def test_score_offers_survives_groq_explainer_failure(
     )
     assert len(scored.above_threshold) == 1
     assert (
-        scored.above_threshold[0].explanation_status is ExplanationStatus.NOT_EVALUATED
+        scored.above_threshold[0].explanation_status
+        is ExplanationStatus.GENERATION_FAILED
     )
 
 

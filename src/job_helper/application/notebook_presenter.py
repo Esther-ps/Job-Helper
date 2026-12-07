@@ -182,16 +182,23 @@ def render_selection_html(
     summary: SelectionSummary,
     error_message: str | None = None,
     partial: bool = False,
+    historical_offers: tuple[OfferFit, ...] = (),
     recovered_from_history: bool = False,
+    groq_ready: bool = False,
 ) -> str:
     parts = [_STYLE, "<div class='jh-wrap'>"]
     if error_message:
         parts.append(f"<div class='jh-error'>{html.escape(error_message)}</div>")
-    if recovered_from_history and result.has_offers:
+    if not result.has_offers and result.diagnostics.scoring.scored > 0:
         parts.append(
-            "<div class='jh-alert'>No hubo ofertas nuevas que puntuar en esta "
-            "pasada; se muestra la shortlist guardada en el almacén de este modo "
-            "(sin repetir la valoración).</div>"
+            "<div class='jh-alert'>Se puntuaron ofertas en esta pasada, pero "
+            "ninguna superó el umbral actual.</div>"
+        )
+    elif historical_offers:
+        parts.append(
+            "<div class='jh-alert'>La sección <strong>Historial</strong> es solo "
+            "consulta; no forma parte de la shortlist ni de las métricas de esta "
+            "pasada.</div>"
         )
     if partial and result.has_offers:
         parts.append(
@@ -219,14 +226,32 @@ def render_selection_html(
         )
     else:
         for fit in result.offers:
-            parts.append(_safe_render_offer_card(fit))
+            parts.append(_safe_render_offer_card(fit, groq_ready=groq_ready))
+    if historical_offers:
+        parts.append(
+            "<h3 style='margin-top:1.25rem;font-size:1.05rem'>Historial "
+            "(no es el resultado de esta pasada)</h3>"
+        )
+        for fit in historical_offers:
+            parts.append(
+                _safe_render_offer_card(
+                    fit,
+                    groq_ready=groq_ready,
+                    historical=True,
+                )
+            )
     parts.append("</div>")
     return "".join(parts)
 
 
-def _safe_render_offer_card(fit: OfferFit) -> str:
+def _safe_render_offer_card(
+    fit: OfferFit,
+    *,
+    groq_ready: bool = False,
+    historical: bool = False,
+) -> str:
     try:
-        return _render_offer_card(fit)
+        return _render_offer_card(fit, groq_ready=groq_ready, historical=historical)
     except Exception:
         title = html.escape(fit.offer.title)
         return (
@@ -292,6 +317,7 @@ def _render_diagnostics_block(
             f"{scoring.below_threshold} (umbral {fit_threshold})",
         ),
         ("Seleccionadas en shortlist", str(scoring.selected)),
+        ("Re-puntuadas desde SQLite", str(scoring.rescored_from_store)),
     ]
     body = "".join(
         f"<tr><td>{html.escape(label)}</td><td>{html.escape(value)}</td></tr>"
@@ -344,20 +370,32 @@ def _render_summary_block(summary: SelectionSummary) -> str:
     )
 
 
-def _render_offer_card(fit: OfferFit) -> str:
+def _render_offer_card(
+    fit: OfferFit,
+    *,
+    groq_ready: bool = False,
+    historical: bool = False,
+) -> str:
+    from job_helper.domain.work_modality_inference import enrich_offer_modality
+
     offer = fit.offer
-    if offer.modality is WorkModality.UNKNOWN:
+    display_modality = enrich_offer_modality(
+        modality=offer.modality,
+        title=offer.title,
+        description=offer.description,
+    )
+    if display_modality is WorkModality.UNKNOWN:
         modality = _meta_field("", missing_label="Modalidad no disponible")
     else:
         modality = html.escape(
-            _MODALITY_LABELS.get(offer.modality, offer.modality.value)
+            _MODALITY_LABELS.get(display_modality, display_modality.value)
         )
     safe_href = safe_offer_href(offer.url)
     title = html.escape(offer.title)
     company = _meta_field(offer.company, missing_label="Empresa no disponible")
     location = _meta_field(offer.location, missing_label="Ubicación no disponible")
     dims_html = _render_dimensions(fit.dimension_scores, fit.dimension_statuses)
-    reliability_html = _render_scoring_reliability(fit.scoring_reliability)
+    reliability_html = _render_scoring_reliability(fit, historical=historical)
     explanation = _render_text_section(
         "Explicación del encaje",
         _format_text_field(
@@ -365,11 +403,13 @@ def _render_offer_card(fit: OfferFit) -> str:
             status=fit.explanation_fields.explanation,
         ),
         status=fit.explanation_fields.explanation,
+        groq_ready=groq_ready,
     )
     strengths = _render_list_section(
         "Fortalezas del candidato",
         _format_list_field(fit.strengths, status=fit.explanation_fields.strengths),
         status=fit.explanation_fields.strengths,
+        groq_ready=groq_ready,
     )
     gaps = _render_list_section(
         "Requisitos no cubiertos",
@@ -378,9 +418,11 @@ def _render_offer_card(fit: OfferFit) -> str:
             status=fit.explanation_fields.unmet_requirements,
         ),
         status=fit.explanation_fields.unmet_requirements,
+        groq_ready=groq_ready,
     )
+    card_class = "jh-card jh-card-history" if historical else "jh-card"
     return (
-        "<div class='jh-card'>"
+        f"<div class='{card_class}'>"
         f"<h3>{title}</h3>"
         f"<div class='jh-meta'>{company} · {location} · {modality}</div>"
         f"<div class='jh-score-total'>Puntuación total: {fit.score} / 100</div>"
@@ -411,7 +453,23 @@ def _meta_field(value: str, *, missing_label: str) -> str:
     return f"<span class='jh-muted'>{html.escape(missing_label)}</span>"
 
 
-def _render_scoring_reliability(reliability: ScoringReliability) -> str:
+def _render_scoring_reliability(
+    fit: OfferFit,
+    *,
+    historical: bool = False,
+) -> str:
+    if historical:
+        return (
+            "<div class='jh-alert'>Entrada de <strong>historial</strong>; no forma "
+            "parte de la shortlist de esta pasada.</div>"
+        )
+    reliability = fit.scoring_reliability
+    if not fit.scoring_fingerprint:
+        return (
+            "<div class='jh-alert'>Puntuación guardada con la rúbrica o perfil "
+            "anteriores. Vuelve a ejecutar la selección para alinear con las "
+            "reglas actuales.</div>"
+        )
     if reliability is ScoringReliability.HIGH:
         return ""
     if reliability is ScoringReliability.LEGACY:
@@ -466,14 +524,29 @@ def _render_dimensions(
     )
 
 
-def _render_text_section(title: str, text: str, *, status: ExplanationStatus) -> str:
-    body = _body_from_display(text, status=status)
+def _render_text_section(
+    title: str,
+    text: str,
+    *,
+    status: ExplanationStatus,
+    groq_ready: bool = False,
+) -> str:
+    body = _body_from_display(text, status=status, groq_ready=groq_ready)
     return f"<div class='jh-section'><h4>{html.escape(title)}</h4>{body}</div>"
 
 
-def _render_list_section(title: str, block: str, *, status: ExplanationStatus) -> str:
+def _render_list_section(
+    title: str,
+    block: str,
+    *,
+    status: ExplanationStatus,
+    groq_ready: bool = False,
+) -> str:
     if block.strip() == "(sin evaluar)":
-        body = "<p class='jh-muted'>Sin evaluar</p>"
+        label = html.escape(
+            _explanation_pending_label(status, groq_ready=groq_ready),
+        )
+        body = f"<p class='jh-muted'>{label}</p>"
     elif block.strip() in {"(ninguno)", "(sin explicación)"}:
         body = "<p class='jh-muted'>Ninguno</p>"
     elif "descartada por validación" in block:
@@ -492,9 +565,39 @@ def _render_list_section(title: str, block: str, *, status: ExplanationStatus) -
     return f"<div class='jh-section'><h4>{html.escape(title)}</h4>{body}</div>"
 
 
-def _body_from_display(text: str, *, status: ExplanationStatus) -> str:
+def _explanation_pending_label(
+    status: ExplanationStatus,
+    *,
+    groq_ready: bool,
+) -> str:
+    if status is ExplanationStatus.REJECTED:
+        return "Respuesta de Groq descartada por validación de seguridad"
+    if status is ExplanationStatus.PARTIALLY_REJECTED:
+        return "Parte de la respuesta de Groq se descartó por validación"
+    if status is ExplanationStatus.GENERATION_FAILED:
+        return (
+            "La petición a Groq falló; se reintentará en la siguiente pasada "
+            "con Groq configurado"
+        )
+    if status is ExplanationStatus.NOT_EVALUATED and not groq_ready:
+        return "Sin evaluar (Groq no configurado en el entorno del kernel)"
+    if status is ExplanationStatus.NOT_EVALUATED:
+        return "Sin evaluar (aún no se solicitó explicación en esta pasada)"
+    return "Sin evaluar"
+
+
+def _body_from_display(
+    text: str,
+    *,
+    status: ExplanationStatus,
+    groq_ready: bool = False,
+) -> str:
     if status is ExplanationStatus.NOT_EVALUATED or text == "(sin evaluar)":
-        return "<p class='jh-muted'>Sin evaluar</p>"
+        label = _explanation_pending_label(status, groq_ready=groq_ready)
+        return f"<p class='jh-muted'>{html.escape(label)}</p>"
+    if status is ExplanationStatus.GENERATION_FAILED:
+        label = _explanation_pending_label(status, groq_ready=groq_ready)
+        return f"<p class='jh-muted'>{html.escape(label)}</p>"
     if "descartada por validación" in text:
         return "<p class='jh-muted'>Descartada por validación</p>"
     if text in {"(sin explicación)", "(ninguno)"}:

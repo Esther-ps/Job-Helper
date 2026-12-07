@@ -13,7 +13,13 @@ from job_helper.domain.dimension_status import (
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
 from job_helper.domain.offer_fit import OfferDimensionScores, validate_fit_score
-from job_helper.domain.profile_stack import parse_tech_stack_for_scoring
+from job_helper.domain.profile_seniority import (
+    domain_labels_match,
+    parse_domain_seniority_levels,
+    profile_level_for_domain,
+    seniority_levels_compatible,
+)
+from job_helper.domain.profile_stack import StackDomain, parse_stack_domains_for_scoring
 from job_helper.domain.text_matching import contains_whole_phrase
 
 _MASTERED_TECH_WEIGHT = 100
@@ -185,35 +191,116 @@ def dimension_seniority(
     profile_text: str,
     rules: ScoringRules,
 ) -> DimensionScore:
-    seniority = offer.seniority.strip()
-    if not seniority:
+    offer_level = offer.seniority.strip()
+    if not offer_level:
         return DimensionScore(
             rules.unknown_dimension_score.seniority,
             DimensionValueStatus.UNKNOWN,
         )
-    if contains_whole_phrase(profile_text, seniority):
-        return DimensionScore(100, DimensionValueStatus.EVALUATED)
-    return DimensionScore(0, DimensionValueStatus.EVALUATED)
+    levels = parse_domain_seniority_levels(profile_text)
+    domains = parse_stack_domains_for_scoring(profile_text)
+    haystack = _offer_haystack(offer)
+    relevant = _relevant_stack_domains(domains, haystack=haystack)
+    if not relevant:
+        return DimensionScore(
+            rules.unknown_dimension_score.seniority,
+            DimensionValueStatus.UNKNOWN,
+        )
+    comparisons: list[int] = []
+    sole_level = next(iter(levels.values())) if len(levels) == 1 else None
+    for domain in relevant:
+        profile_level = profile_level_for_domain(levels, domain.name)
+        if profile_level is None and not domain.name.strip() and sole_level is not None:
+            profile_level = sole_level
+        if profile_level is None:
+            continue
+        if seniority_levels_compatible(offer_level, profile_level):
+            comparisons.append(100)
+        else:
+            comparisons.append(0)
+    if not comparisons:
+        return DimensionScore(
+            rules.unknown_dimension_score.seniority,
+            DimensionValueStatus.UNKNOWN,
+        )
+    value = sum(comparisons) // len(comparisons)
+    return DimensionScore(value, DimensionValueStatus.EVALUATED)
 
 
 def dimension_stack_fit(offer: JobOffer, *, profile_text: str) -> DimensionScore:
-    stack = parse_tech_stack_for_scoring(profile_text)
+    domains = parse_stack_domains_for_scoring(profile_text)
+    if not domains:
+        return DimensionScore(0, DimensionValueStatus.EVALUATED)
+    haystack = _offer_haystack(offer)
+    active_scores: list[int] = []
+    for domain in domains:
+        score, has_phrase_hit = _domain_weighted_stack_score(domain, haystack=haystack)
+        name_relevant = bool(
+            domain.name.strip()
+            and (
+                contains_whole_phrase(haystack, domain.name)
+                or domain_labels_match(domain.name, haystack)
+            )
+        )
+        if has_phrase_hit or name_relevant:
+            active_scores.append(score)
+    if not active_scores:
+        return DimensionScore(0, DimensionValueStatus.EVALUATED)
+    value = sum(active_scores) // len(active_scores)
+    return DimensionScore(value, DimensionValueStatus.EVALUATED)
+
+
+def _offer_haystack(offer: JobOffer) -> str:
+    sector = offer.sector.strip()
+    parts = [offer.title, offer.description]
+    if sector:
+        parts.append(sector)
+    return "\n".join(parts)
+
+
+def _relevant_stack_domains(
+    domains: tuple[StackDomain, ...],
+    *,
+    haystack: str,
+) -> tuple[StackDomain, ...]:
+    relevant: list[StackDomain] = []
+    for domain in domains:
+        _, has_phrase_hit = _domain_weighted_stack_score(domain, haystack=haystack)
+        name_relevant = bool(
+            domain.name.strip()
+            and (
+                contains_whole_phrase(haystack, domain.name)
+                or domain_labels_match(domain.name, haystack)
+            )
+        )
+        if has_phrase_hit or name_relevant:
+            relevant.append(domain)
+    return tuple(relevant)
+
+
+def _domain_weighted_stack_score(
+    domain: StackDomain,
+    *,
+    haystack: str,
+) -> tuple[int, bool]:
     weighted_entries: list[tuple[int, bool]] = []
-    haystack = f"{offer.title}\n{offer.description}"
-    for phrase in stack.mastered:
+    for phrase in domain.mastered:
         weighted_entries.append(
             (_MASTERED_TECH_WEIGHT, contains_whole_phrase(haystack, phrase))
         )
-    for phrase in stack.learning:
+    for phrase in domain.learning:
         weighted_entries.append(
             (_LEARNING_TECH_WEIGHT, contains_whole_phrase(haystack, phrase))
         )
     if not weighted_entries:
-        return DimensionScore(0, DimensionValueStatus.EVALUATED)
+        return 0, False
+    has_phrase_hit = any(hit for _, hit in weighted_entries if hit)
+    if not has_phrase_hit:
+        return 0, False
     numerator = sum(weight for weight, hit in weighted_entries if hit)
     denominator = sum(weight for weight, _ in weighted_entries)
     value = (100 * numerator) // denominator
-    return DimensionScore(value, DimensionValueStatus.EVALUATED)
+    return value, True
 
 
 def dimension_company_trust(

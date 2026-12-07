@@ -19,6 +19,7 @@ from job_helper.application.daily_offer_selection import (
     run_daily_offer_selection,
 )
 from job_helper.application.daily_selection_recovery import (
+    historical_offers_for_display,
     load_recovery_snapshot,
     recover_selection_from_store,
 )
@@ -62,6 +63,7 @@ from job_helper.application.run_brake import (
 )
 from job_helper.application.run_lock import RunLockError
 from job_helper.domain.criteria import Criteria
+from job_helper.domain.offer_fit import OfferFit
 from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
 from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
 from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
@@ -110,6 +112,7 @@ class NotebookExecutionView:
     partial: bool
     run_result_from_current_execution: bool
     recovered_from_history: bool = False
+    historical_offers: tuple[OfferFit, ...] = ()
 
 
 @dataclass(slots=True)
@@ -246,23 +249,31 @@ class JobHelperApp:
             if lock_held:
                 run_lock.release()
 
-    def _selection_with_recovery_fallback(
+    def _historical_shortlist_for_display(
         self,
         result: DailySelectionResult,
-    ) -> tuple[DailySelectionResult, bool]:
-        """Si la pasada no produjo shortlist, reutiliza la guardada en SQLite."""
-        if result.has_offers:
-            return result, False
-        recovered = self.load_recovered_selection()
-        if recovered is None or not recovered.has_offers:
-            return result, False
-        return (
-            DailySelectionResult(
-                offers=recovered.offers,
-                empty_message=result.empty_message,
-                diagnostics=result.diagnostics,
-            ),
-            True,
+    ) -> tuple[DailySelectionResult, tuple, bool]:
+        """Shortlist actual intacta; historial del snapshot aparte (sin métricas)."""
+        history = self._notebook_historical_offers(result)
+        return result, history, bool(history)
+
+    def _notebook_historical_offers(
+        self,
+        result: DailySelectionResult,
+    ) -> tuple:
+        score_store = self._score_store()
+        snapshot = score_store.load_recovery_snapshot()
+        if snapshot is None:
+            snapshot = load_recovery_snapshot(
+                self.data_dir / "daily-selection-recovery.json",
+            )
+        if snapshot is None or not snapshot.offers:
+            return ()
+        exclude = frozenset(fit.offer.linkedin_id for fit in result.offers)
+        return historical_offers_for_display(
+            score_store,
+            snapshot=snapshot,
+            exclude_linkedin_ids=exclude,
         )
 
     def load_recovered_selection(self) -> DailySelectionResult | None:
@@ -403,7 +414,9 @@ class JobHelperApp:
                 partial=False,
                 run_result_from_current_execution=from_current,
             )
-        display_result, recovered = self._selection_with_recovery_fallback(result)
+        display_result, history, recovered = self._historical_shortlist_for_display(
+            result,
+        )
         run_result, from_current = _notebook_run_result(
             log_path=log_path,
             execution_id=execution_id,
@@ -417,6 +430,7 @@ class JobHelperApp:
             partial=False,
             run_result_from_current_execution=from_current,
             recovered_from_history=recovered,
+            historical_offers=history,
         )
 
     def notebook_linkedin_manual_login(self) -> NotebookLinkedInManualResult:
@@ -500,12 +514,19 @@ class JobHelperApp:
             run_result=view.run_result,
             run_result_from_log=view.run_result_from_current_execution,
         )
+        groq_ready = any(
+            item.name == "Groq (explicaciones)"
+            and item.health is ComponentHealth.OPTIONAL_READY
+            for item in self.inspect_notebook_environment().components
+        )
         return render_selection_html(
             view.result,
             summary=summary,
             error_message=view.error_message,
             partial=view.partial,
+            historical_offers=view.historical_offers,
             recovered_from_history=view.recovered_from_history,
+            groq_ready=groq_ready,
         )
 
     def _fit_threshold_or_default(self) -> int:

@@ -87,7 +87,10 @@ def score_offers(
     persist: bool = True,
 ) -> ScoreOffersResult:
     """Puntúa con reglas de dominio, persiste opcionalmente y filtra por umbral."""
-    scoring_fingerprint = scoring_criteria_fingerprint(criteria)
+    scoring_fingerprint = scoring_criteria_fingerprint(
+        criteria,
+        profile_text=profile_text,
+    )
     try:
         known = score_store.scored_ids_for_fingerprint(scoring_fingerprint)
     except DomainError:
@@ -169,6 +172,30 @@ def _finalize_scored(
     return sort_by_score_desc(above_threshold)
 
 
+def explain_scored_offer(
+    offer: JobOffer,
+    *,
+    criteria: Criteria,
+    profile_text: str,
+    domain_score: int,
+    fit_explainer: FitExplainer | None,
+) -> tuple[
+    str,
+    tuple[str, ...],
+    tuple[str, ...],
+    ExplanationStatus,
+    ExplanationFieldStatuses,
+]:
+    """Genera explicación Groq opcional para una oferta ya puntuada."""
+    return _explain_offer(
+        offer,
+        criteria=criteria,
+        profile_text=profile_text,
+        domain_score=domain_score,
+        fit_explainer=fit_explainer,
+    )
+
+
 def _explain_offer(
     offer: JobOffer,
     *,
@@ -196,8 +223,8 @@ def _explain_offer(
     except DomainError:
         raise
     except Exception:
-        fields = ExplanationFieldStatuses.uniform(ExplanationStatus.NOT_EVALUATED)
-        return "", (), (), ExplanationStatus.NOT_EVALUATED, fields
+        fields = ExplanationFieldStatuses.uniform(ExplanationStatus.GENERATION_FAILED)
+        return "", (), (), ExplanationStatus.GENERATION_FAILED, fields
     safe = sanitize_fit_explanation(
         explained,
         offer_description=offer.description,

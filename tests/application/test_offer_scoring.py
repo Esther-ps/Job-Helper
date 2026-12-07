@@ -83,7 +83,7 @@ Python
 
 ## Experiencia
 
-mid remoto
+**Backend (mid):** varios años en APIs remotas.
 """
 
 
@@ -622,7 +622,10 @@ def test_already_persisted_id_skips_explainer() -> None:
         strengths=(),
         unmet_requirements=(),
         fit_threshold=70,
-        scoring_fingerprint=scoring_criteria_fingerprint(criteria),
+        scoring_fingerprint=scoring_criteria_fingerprint(
+            criteria,
+            profile_text=_PROFILE_GOOD,
+        ),
     )
     store.put(prior)
     explainer = FakeFitExplainer()
@@ -634,6 +637,7 @@ def test_already_persisted_id_skips_explainer() -> None:
         score_store=store,
         offer_memory=memory,
         criteria=criteria,
+        profile_text=_PROFILE_GOOD,
     )
 
     assert result == ()
