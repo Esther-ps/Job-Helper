@@ -5,10 +5,10 @@ Reglamento (UE) 2016/679, art. 35. Fecha: 2026-12-05.
 
 ## Datos del proyecto
 
-- **Rol en el tratamiento:** Pendiente de declaración por la titular; la constitución no tiene sección «Datos personales» y no se amplía en esta entrega.
-- **Interesados:** Titular (perfil y criterios) y terceros visibles en las ofertas de LinkedIn que se listan y abren.
+- **Rol en el tratamiento:** responsable.
+- **Interesados:** la persona que configura y usa el proyecto y las personas de terceros que aparecen en las ofertas leídas: reclutadores y equipos de contratación. Las ofertas públicas que los mencionan se tratan como datos personales de terceros (consulta legal respondida el 2026-12-02). No se tratan datos de menores de 14 años.
 - **Categorías especiales:** No se tratan categorías del art. 9 RGPD en esta entrega.
-- **Estado de la DPIA:** Sin evaluación formal aprobada. Esta entrega documenta la recogida de ofertas, la puntuación local, el envío a Groq de perfil y texto de oferta para explicar encaje y la generación bajo demanda de cartas de presentación en el notebook (DP-14; RGPD 35).
+- **Estado de la DPIA:** Esta entrega documenta la recogida de ofertas, la puntuación local, el envío a Groq de perfil y texto de oferta para explicar encaje y la generación bajo demanda de cartas de presentación en el notebook (DP-14; RGPD 35).
 
 Fuente: docs/CONSTITUTION.md (sin sección «Datos personales»); `src/job_helper/application/offer_collection.py`; `src/job_helper/infrastructure/ai/groq_fit_model.py`; `src/job_helper/infrastructure/ai/groq_cover_letter.py`
 

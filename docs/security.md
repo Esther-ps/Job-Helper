@@ -23,7 +23,7 @@ Fuente: README.md; .gitignore; pyproject.toml; `.env.example`
 
 | Actor | Acceso | Motivación |
 | --- | --- | --- |
-| Titular (Esther) | Admin del PC | Usar la herramienta |
+| Titular  | Admin del PC | Usar la herramienta |
 | Terceros en red | Remoto | Acceso indebido si expone servicios |
 | Proveedores web (LinkedIn) | Sesión del navegador | Automatización con cuenta personal; sin relación contractual ni aval del portal |
 | Groq | API remota | Trata perfil y texto de oferta para explicar y, si la titular lo pide en el notebook, para cartas |

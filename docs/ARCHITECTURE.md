@@ -159,16 +159,3 @@ Contratos:
 4. **Sin Groq, Mem0 ni FastEmbed** fuera de `infrastructure/ai`.
 5. **Sin Playwright** fuera de `infrastructure/browser`.
 6. **Sin `composition`**: dominio, aplicación e infraestructura no importan la raíz de composición.
-
-## Excepciones y decisiones
-
-| Fecha | Regla | Decisión | Motivo |
-| --- | --- | --- | --- |
-| 2026-12-01 | LangGraph | Solo `infrastructure/ai/` | Dominio y aplicación sin frameworks LLM |
-| 2026-12-01 | Fronteras | `lint-imports` en local | Sin CI todavía |
-| 2026-12-03 | `criteria.yaml` | `company_trust_signals` solo en la raíz del fichero | Una sola lista para preferencias y reglas |
-| 2026-12-04 | Puntuación de encaje | Dominio (`score_offer`) | Media ponderada de la rúbrica; sin red ni frameworks |
-| 2026-12-04 | Proveedor de IA | Groq | Explicación opcional en `infrastructure/ai/` (`GroqFitExplainer`); no puntúa; `GROQ_API_KEY` y `GROQ_MODEL` en `.env` |
-| 2026-12-04 | Persistencia de puntuaciones | SQLite en `infrastructure/storage/` | Estado operativo más `offer_snapshot` JSON (oferta con descripción); sin contacto de ficha |
-| 2026-12-04 | Memoria auxiliar | Mem0 local en `infrastructure/ai/` | Mismos hechos que SQLite; FastEmbed `BAAI/bge-small-en-v1.5`; Qdrant servidor Docker (`docker-compose.yml`, `data/qdrant-storage`); historial `data/mem0-history.db`; Qdrant como buscador del producto no implementado |
-| 2026-12-05 | Composición | `composition` cablea adaptadores | `build_app` importa infraestructura; excluida de los contratos import-linter que prohíben Groq/Mem0/Playwright en capas internas |

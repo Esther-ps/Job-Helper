@@ -32,13 +32,6 @@ El resultado de cada pasada es una lista corta, ordenada por encaje, con detalle
 | Persistencia | SQLite obligatorio para estado; Mem0 + Qdrant opcionales como memoria auxiliar. |
 | Interfaz Jupyter | Notebook `notebooks/daily_shortlist.ipynb`: comprobación de entorno, modos prueba/habitual, tarjetas visuales y resumen de la selección. |
 
-## Pendiente (fuera del alcance actual)
-
-- Interfaz gráfica distinta de Jupyter, envío automático de candidaturas o mensajes.
-- Programación automática de ejecuciones, **Langfuse**, borrado de datos antiguos.
-- Qdrant como buscador de ofertas del producto (solo almacén vectorial de Mem0).
-- Validación del parser HTML de LinkedIn contra el DOM real (hoy probado con **fixtures ficticios**).
-
 Detalle de capas y módulos: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tecnologías
@@ -88,8 +81,6 @@ flowchart LR
   NB -.-> GROQ_CL
 ```
 
-Cada ejecución escribe en `data/runs.jsonl` un resultado: `completed`, `completed_empty`, `completed_partial` (cupo agotado con progreso) o `failed`.
-
 ## Inicio rápido (Windows / PowerShell)
 
 ### Requisitos obligatorios
@@ -112,9 +103,9 @@ uv sync
 uv run playwright install chromium
 ```
 
-El paquete `jupyter` (Notebook clásico) se instala con `uv sync`. No hace falta JupyterLab.
+El paquete `jupyter` (Notebook clásico) se instala con `uv sync`.
 
-### 2. Perfil y criterios (datos ficticios en el repo)
+### 2. Perfil y criterios
 
 ```powershell
 Copy-Item profile.example.md profile.md
@@ -123,14 +114,11 @@ Copy-Item criteria.example.yaml criteria.yaml
 
 `profile.md` y `criteria.yaml` están en `.gitignore`: no subas tus datos reales al repositorio.
 
-En `## Stack`, escribe **una competencia por viñeta** bajo `### Dominado` y `### En aprendizaje`. Si tienes varios ámbitos, mapéalos en la primera línea y declara el nivel en `## Experiencia` como `**Ámbito (nivel):`**. El encaje técnico pondera dominado y en aprendizaje por ámbito relevante para la oferta.
-
 Comprobar que los criterios cargan:
 
 ```powershell
 uv run python -c "from pathlib import Path; from job_helper.infrastructure.storage.criteria import load_criteria; load_criteria(Path('criteria.example.yaml'))"
 ```
-
 ### 3. Variables de entorno (opcional)
 
 ```powershell
@@ -142,8 +130,6 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 | --- | --- |
 | `GROQ_API_KEY`, `GROQ_MODEL` | Explicaciones de encaje y generación de cartas (notebook) |
 | `QDRANT_URL` | URL del servidor Qdrant (por defecto `http://localhost:6333`) |
-
-Groq y Qdrant no son necesarios para la puntuación ni para la selección base. `mem0ai[nlp]` y el modelo `en-core-web-sm` (spaCy) evitan el aviso de lematización de Mem0; Mem0 es auxiliar y no bloquea la selección. Al inicio de cada pasada se rellenan snapshots vacíos desde recuperación, se re-puntúan filas con huella obsoleta y, al final, se generan explicaciones Groq pendientes usando la puntuación ya guardada (sin repetir LinkedIn). El notebook muestra la shortlist actual y, aparte, un **Historial** del snapshot de recuperación que no altera las métricas.
 
 ### 4. Abrir la interfaz Jupyter
 
@@ -164,8 +150,6 @@ En el navegador, abre `notebooks/daily_shortlist.ipynb`. Ejecuta las celdas en o
 | Sesión LinkedIn | Botón **Iniciar o revisar sesión en LinkedIn**: abre Chrome con el perfil dedicado; inicio manual, sin automatizar el portal. Con `run-block` activo puedes revisar la sesión, pero la búsqueda automática sigue bloqueada. |
 | Chrome desde Jupyter | La selección habitual y Playwright se ejecutan en un hilo dedicado para no chocar con el kernel de Jupyter. |
 | Carta de presentación | Tras la selección, si Groq está configurado: genera, edita, copia y exporta una carta por oferta. Solo **español** o **inglés** según el texto de la oferta. **Regenerar** deja tu borrador intacto hasta que pulses **Usar nueva versión en el borrador**. La exportación pide confirmación si el fichero ya existe (también se reinicia si la exportación falla). En **Jupyter dentro de Docker** la copia automática al portapapeles no está disponible: selecciona el borrador y usa **Ctrl+C**. |
-
-Las rutas se resuelven desde la raíz del repositorio aunque Jupyter arranque en otra carpeta.
 
 El notebook versionado no incluye salidas guardadas; antes de commitear, no guardes celdas con ofertas reales visibles (usa **Cell → All Output → Clear** si hace falta). Opcional: `uv run pre-commit install` (hook local que rechaza notebooks con outputs o `execution_count` guardados).
 

@@ -15,9 +15,9 @@ Fuente: README.md; pyproject.toml; docs/ARCHITECTURE.md
 
 ## Uso previsto y fuera de uso
 
-- **Uso previsto:** Una persona filtra y prioriza ofertas de empleo en su propio PC.
-- **Usuarios:** Titular del repositorio (uso personal).
-- **Fuera de uso:** SaaS multiusuario, decisiones automatizadas sobre candidatos ajenos, almacenamiento centralizado de CVs.
+- Uso previsto: recoger, filtrar y puntuar ofertas de LinkedIn para una persona, con una lista diaria de hasta cinco. La recolección escribe la consulta en la caja de búsqueda y la ubicación en la caja del filtro de ubicación, y hace clic en los filtros de ubicación y fecha.
+- Usuarios: una sola persona, la que configura el proyecto. No hay política de uso compartido: compartir la herramienta o sus datos locales queda fuera del alcance declarado.
+- Fuera de uso: automatizar el login, hacer clic en resultados de LinkedIn o escribir en cualquier campo distinto de la caja de búsqueda y la caja de ubicación del filtro, tomar decisiones sobre personas, usar el perfil real de Chrome, usar datos reales con la API de OpenCode antes de verificar el contrato de encargo.
 
 Fuente: docs/CONSTITUTION.md; README.md
 
