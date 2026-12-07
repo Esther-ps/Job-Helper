@@ -152,7 +152,7 @@ En el navegador, abre `notebooks/daily_shortlist.ipynb`. Ejecuta las celdas en o
 | Paso en el notebook | Qué hace |
 | --- | --- |
 | Comprobación del entorno | Valida `profile.md`, `criteria.yaml`, SQLite, bloqueos y estado de Groq/Mem0. |
-| Modo **Prueba** | Ofertas ficticias en JSON, carpeta `data/notebook-prueba`, sin red ni Groq/Mem0. |
+| Modo **Prueba** | Ofertas ficticias en JSON, carpeta `data/notebook-prueba`, sin red ni Mem0. **Groq** opcional con casilla (desactivado por defecto); si la activas y cargas `.env`, usa solo `profile.example.md` y fixtures de prueba. |
 | Modo **Habitual** | Usa el mismo `data/` que la terminal (SQLite, `runs.jsonl`, bloqueos). Exige Chrome instalado antes de ejecutar. |
 | Reiniciar datos de prueba | Botón en el notebook: borra solo `data/notebook-prueba` sin tocar tus datos reales. |
 | Sesión LinkedIn | Botón **Iniciar o revisar sesión en LinkedIn**: abre Chrome con el perfil dedicado; inicio manual, sin automatizar el portal. Con `run-block` activo puedes revisar la sesión, pero la búsqueda automática sigue bloqueada. |

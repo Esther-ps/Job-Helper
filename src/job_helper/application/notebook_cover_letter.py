@@ -56,6 +56,8 @@ class _CoverLetterAppPort:
 
     def open_cover_letter_generator(self): ...
 
+    def groq_cover_letter_unavailable_message(self) -> str: ...
+
     def list_cover_letter_offers(self, view) -> tuple[OfferFit, ...]: ...
 
 
@@ -140,10 +142,7 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
     def _generator_or_error():
         generator = app.open_cover_letter_generator()
         if generator is None:
-            raise CoverLetterServiceError(
-                "Groq no está configurado. Añade GROQ_API_KEY y GROQ_MODEL al .env "
-                "para generar cartas."
-            )
+            raise CoverLetterServiceError(app.groq_cover_letter_unavailable_message())
         return generator
 
     def _run_generation(*, regenerate: bool) -> None:
