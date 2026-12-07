@@ -7,9 +7,9 @@ Fecha: 2026-12-05.
 
 job-helper corre en Windows local. Python 3.13 gestionado con uv; paquete `job_helper` en capas (`domain`, `application`, `infrastructure`, notebooks). No hay entrada CLI en `pyproject.toml`: la interfaz principal es `notebooks/daily_shortlist.ipynb` (`uv run jupyter notebook`), que delega en `composition.py`; la terminal usa `build_app().run_daily_selection()`. El flujo carga perfil y criterios, recoge ofertas (`OfferSource`), puntúa con `score_offer` / `score_offers` y devuelve 0–5 ofertas por encima de `fit_threshold`. Groq (`GroqFitExplainer`) es opcional y solo explica; `GroqCoverLetterGenerator` genera cartas bajo demanda en el notebook sin tocar SQLite; Mem0 es auxiliar y no sustituye a SQLite para ids procesados.
 
-Persistencia: `data/offer-scores.sqlite` (estado operativo); Mem0 con FastEmbed local, Qdrant en Docker (`data/qdrant-storage`), historial `data/mem0-history.db`; telemetría Mem0 desactivada antes del import. Registro de ejecuciones: `data/runs.jsonl` con `completed`, `completed_empty`, `completed_partial` o `failed`.
+Persistencia: `data/offer-scores.sqlite` (puntuaciones, explicaciones y `offer_snapshot` con descripción de oferta para recuperación); Mem0 con FastEmbed local, Qdrant en Docker (`data/qdrant-storage`), historial `data/mem0-history.db`; telemetría Mem0 desactivada antes del import. Registro de ejecuciones: `data/runs.jsonl` con `completed`, `completed_empty`, `completed_partial` o `failed`.
 
-Del PC hacia Groq (explicación o carta bajo demanda): perfil, criterios y campos de `JobOffer` (y puntuación en explicación). No salen el almacén SQLite ni datos de contacto. El producto no usa LangChain ni LangGraph; Qdrant solo como almacén de Mem0, no como buscador de ofertas.
+Del PC hacia Groq (solo si la titular lo activa): **explicación** — perfil redactado, rúbrica, puntuación local y campos de oferta; **carta** — perfil y preferencias con saneamiento reforzado, oferta, plantilla y `fit_hints` opcionales. Los filtros son heurísticos; Groq procesa en su nube. No se envía el fichero SQLite ni contacto de ficha. Cartas en disco solo tras exportación explícita. LinkedIn: sesión personal sin aval del portal. El producto no usa LangChain ni LangGraph; Qdrant solo como almacén de Mem0.
 
 Fuente: README.md; pyproject.toml; docs/ARCHITECTURE.md
 
@@ -36,7 +36,8 @@ Fuente: README.md; tests/test_import.py
 ## Limitaciones y riesgos
 
 - Lista 0–5 ofertas orquestada por código; la titular decide candidaturas y envío de cartas.
-- Cartas solo bajo demanda en notebook; portapapeles nativo en Windows (manual en Jupyter en Docker).
+- Cartas bajo demanda en notebook (borrador en sesión; `.md` solo al exportar); portapapeles nativo en Windows (manual en Jupyter en Docker).
+- Modo prueba sin Groq: ofertas desde JSON locales, sin red ni APIs externas.
 - `fit_threshold` 0–100; cupos comprobados antes de navegar.
 - Cupo agotado: `completed_partial` y ofertas parciales puntúadas.
 - Parser HTML de LinkedIn no validado contra producción (solo fixtures ficticios).

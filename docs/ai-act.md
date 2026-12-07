@@ -16,7 +16,7 @@ Fuente: docs/CONSTITUTION.md, sección «Objetivo»; README.md
 - **Motivo:** Herramienta de productividad personal. Las reglas locales puntúan el encaje; Groq redacta texto de apoyo y cartas solo si la titular lo pide; la titular elige las candidaturas y el sistema no decide sobre terceros. No encaja en prácticas prohibidas ni en los sistemas de alto riesgo del anexo III en el uso previsto.
 - **Artículos y anexos:** Art. 6 (fuera de alto riesgo en el despliegue actual); art. 50 no aplica mientras no haya interacción con el público como chatbot obligatorio.
 
-Fuente: pyproject.toml (`groq`, `mem0ai`); `src/job_helper/infrastructure/ai/groq_fit_model.py`; docs/CONSTITUTION.md
+Fuente: pyproject.toml (`groq`, `mem0ai`); `src/job_helper/infrastructure/ai/groq_fit_model.py`; `src/job_helper/infrastructure/ai/groq_cover_letter.py`; docs/CONSTITUTION.md
 
 ## Recorrido de la clasificación
 

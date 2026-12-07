@@ -24,7 +24,7 @@ El resultado de cada pasada es una lista corta, ordenada por encaje, con detalle
 | Selección diaria | `build_app().run_daily_selection()` orquesta bloqueo, recogida, puntuación y tope de **5** ofertas por encima de `fit_threshold`. |
 | Puntuación local | Entero 0–100 y seis dimensiones (`score_offer`); misma oferta y mismos datos → misma cifra. |
 | Explicaciones (opcional) | Groq solo redacta; no altera la puntuación. Estados en informe y SQLite: `(sin evaluar)`, `(descartada por validación)`, `(ninguno)` o texto válido. |
-| Cartas de presentación (opcional) | Bajo demanda en el notebook si Groq está configurado: carta en Markdown sin datos de contacto, editable, copiable y exportable a `data/cover-letters/` (o `data/notebook-prueba/cover-letters/` en modo prueba). No envía candidaturas ni cambia puntuaciones. |
+| Cartas de presentación (opcional) | Bajo demanda en el notebook si Groq está configurado: borrador en memoria de la sesión, editable y copiable; el fichero `.md` en `data/cover-letters/` (o `data/notebook-prueba/cover-letters/` en prueba) solo se crea al **exportar**. No envía candidaturas ni cambia puntuaciones. |
 | Exclusiones y cupos | Las ofertas excluidas se registran en SQLite (sin abrir ficha) y se omiten en ejecuciones posteriores mientras no cambien las exclusiones en `criteria.yaml`. |
 | Concurrencia y recuperación | Un `run.lock` (bloqueo exclusivo de fichero) evita dos procesos sobre el mismo `data/`. La recuperación vive en SQLite; solo se sustituye cuando hay una selección nueva guardada con éxito. El JSON se regenera desde SQLite. `DailySelectionIncompleteError` conserva la selección calculada si falla el cierre. |
 | Fuentes de ofertas | **LinkedIn** (Chrome + Playwright) o **ficheros JSON** de prueba (sin red). |
@@ -48,7 +48,7 @@ Detalle de capas y módulos: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **Python 3.13** + **uv** | Lenguaje y gestión del entorno. |
 | **Pydantic** | Modelos de dominio y validación de `criteria.yaml`. |
 | **Playwright** | Conexión CDP a Chrome para el adaptador de LinkedIn. |
-| **SQLite** | Estado operativo: ids procesados, puntuaciones y motivos (sin descripción ni contacto). |
+| **SQLite** | Estado operativo: ids, puntuaciones, explicaciones y motivos; columna `offer_snapshot` (JSON de la oferta, con descripción) para re-puntuar sin reabrir LinkedIn; tabla `daily_selection_recovery` para la shortlist. No guarda el contacto visible en la ficha de LinkedIn. |
 | **Groq** (opcional) | API de chat para explicaciones de encaje y, bajo demanda en el notebook, cartas de presentación. |
 | **Mem0** + **FastEmbed** (opcional) | Memoria semántica auxiliar en local; embeddings sin clave de API. |
 | **Qdrant** en Docker (opcional) | Almacén vectorial que usa Mem0. |
@@ -63,25 +63,29 @@ flowchart LR
     PC[profile.md y criteria.yaml]
     APP[build_app / run_daily_selection]
     RULES[score_offer reglas locales]
-    SQL[(SQLite)]
+    SQL[(SQLite y snapshots)]
+    NB[Notebook]
     OUT[0 a 5 ofertas + informe]
     PC --> APP
     APP --> RULES
     RULES --> SQL
     APP --> OUT
+    NB -.-> OUT
   end
-  subgraph opt [Opcional]
-    GROQ[Groq explicación]
+  subgraph opt [Opcional Groq]
+    GROQ_FIT[Explicación de encaje]
+    GROQ_CL[Carta bajo demanda]
     MEM[Mem0 + Qdrant]
   end
-  subgraph src [Fuente autorizada]
-    LI[LinkedIn vía Chrome]
-    FILE[JSON locales de prueba]
+  subgraph src [Fuentes de ofertas]
+    LI[LinkedIn con tu sesión]
+    FILE[JSON de prueba sin red]
   end
   APP --> LI
   APP --> FILE
-  APP -.-> GROQ
+  APP -.-> GROQ_FIT
   APP -.-> MEM
+  NB -.-> GROQ_CL
 ```
 
 Cada ejecución escribe en `data/runs.jsonl` un resultado: `completed`, `completed_empty`, `completed_partial` (cupo agotado con progreso) o `failed`.
@@ -154,7 +158,7 @@ En el navegador, abre `notebooks/daily_shortlist.ipynb`. Ejecuta las celdas en o
 | Paso en el notebook | Qué hace |
 | --- | --- |
 | Comprobación del entorno | Valida `profile.md`, `criteria.yaml`, SQLite, bloqueos y estado de Groq/Mem0. |
-| Modo **Prueba** | Ofertas ficticias en JSON, carpeta `data/notebook-prueba`, sin red ni Mem0. **Groq** opcional con casilla (desactivado por defecto); si la activas y cargas `.env`, usa solo `profile.example.md` y fixtures de prueba. |
+| Modo **Prueba** | Ofertas ficticias en JSON, carpeta `data/notebook-prueba`, sin red ni Mem0. Con la casilla **Groq** desactivada (por defecto) no hay llamadas a APIs externas: funciona **sin conexión**. **Groq** opcional: si la activas y cargas `.env`, usa solo `profile.example.md` y fixtures de prueba. |
 | Modo **Habitual** | Usa el mismo `data/` que la terminal (SQLite, `runs.jsonl`, bloqueos). Exige Chrome instalado antes de ejecutar. |
 | Reiniciar datos de prueba | Botón en el notebook: borra solo `data/notebook-prueba` sin tocar tus datos reales. |
 | Sesión LinkedIn | Botón **Iniciar o revisar sesión en LinkedIn**: abre Chrome con el perfil dedicado; inicio manual, sin automatizar el portal. Con `run-block` activo puedes revisar la sesión, pero la búsqueda automática sigue bloqueada. |
@@ -196,6 +200,8 @@ Comprueba: como mucho **cinco** ofertas; todas ≥ `fit_threshold`; orden descen
 
 ### 6. Ejecutar con LinkedIn (tu perfil real)
 
+Job-Helper **no está afiliado ni avalado por LinkedIn**. La automatización usa tu sesión personal y puede entrar en conflicto con los términos del portal; la responsabilidad del uso recae en la titular.
+
 1. Copia `profile.example.md` → `profile.md` y edítalo con tu información.
 2. Ajusta `criteria.yaml` a tus búsquedas.
 3. **Primer acceso a LinkedIn:** inicia sesión a mano con el perfil dedicado de Chrome (ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), sesión de navegador).
@@ -224,9 +230,12 @@ Si Mem0 no puede arrancar, la aplicación usa memoria nula y sigue con SQLite. D
 
 ## Privacidad, seguridad y límites de las fuentes
 
-- **Local:** perfil, criterios, SQLite, logs y sesión de Chrome permanecen en tu máquina (carpeta `data/` en gitignore).
-- **Externo:** solo **Groq** recibe perfil, criterios y texto de la oferta cuando activas explicaciones o generas una carta en el notebook (más la puntuación ya calculada en el flujo de explicación). No se envían datos de contacto ni el contenido del almacén SQLite. Las cartas no se envían a portales; la titular copia o exporta en local.
-- **LinkedIn:** la automatización depende de tu sesión y de los términos del portal; el parser HTML **no está verificado** contra el sitio en producción (solo fixtures de prueba).
+- **Local:** perfil, criterios, SQLite (`data/offer-scores.sqlite`), recuperación (`daily-selection-recovery.json` o fila en SQLite), logs y sesión de Chrome permanecen en tu máquina (`data/` en gitignore). SQLite guarda puntuaciones, explicaciones y, en `offer_snapshot`, un JSON completo de la oferta (incluye descripción) para re-puntuar sin volver a abrir la ficha. No persiste el contacto visible en la ficha de LinkedIn. Mem0 (opcional) almacena texto resumido de encaje y explicación, no la descripción íntegra de la oferta.
+- **Groq (único destino externo de IA):** solo si configuras clave y modelo y activas el flujo correspondiente.
+  - **Explicación de encaje** (`GroqFitExplainer`): envía perfil (`redact_contact_text`), preferencias y rúbrica de `criteria.yaml`, puntuación y dimensiones ya calculadas, y campos seleccionados de la oferta (incluye descripción, con el mismo saneamiento de contacto en textos). No envía URL ni `linkedin_id`.
+  - **Carta de presentación** (`GroqCoverLetterGenerator`): envía perfil y preferencias con saneamiento más estricto (`sanitize_text_for_cover_letter_prompt`), campos de la oferta (sin salario anual en el payload), plantilla de referencia acotada, idioma de salida y, si existen, `fit_hints` derivados de la explicación. Antes de la llamada se comprueba el payload con `assert_prompt_payload_has_no_forbidden_pii`; la respuesta se filtra con `cover_letter_output_has_forbidden_pii`. Son reglas por patrones: **no garantizan** anonimización total ni evitan que quede información identificable en texto libre del perfil; Groq actúa como encargado del tratamiento en su infraestructura.
+- **Cartas en disco:** los borradores viven en la sesión del notebook hasta que exportas; entonces se escribe un `.md` bajo `data/cover-letters/` (o `data/notebook-prueba/cover-letters/` en prueba).
+- **LinkedIn:** automatización con tu sesión; **no** implica autorización del portal. El parser HTML **no está verificado** contra el sitio en producción (solo fixtures de prueba).
 - **Decisión humana:** la herramienta no envía candidaturas ni decide por terceros.
 
 Más detalle: [docs/security.md](docs/security.md), [docs/dpia.md](docs/dpia.md), [docs/ai-act.md](docs/ai-act.md).
