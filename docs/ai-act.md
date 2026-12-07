@@ -5,7 +5,7 @@ Reglamento (UE) 2024/1689, CELEX 32024R1689. Fecha: 2026-12-05.
 
 ## Sistema evaluado
 
-- **Descripción:** job-helper es software local que ayuda a una sola persona a acotar ofertas de empleo. Recoge ofertas en LinkedIn y las puntúa con reglas locales (`score_offer` en dominio). Groq (`GroqFitExplainer` en `infrastructure/ai/`) genera texto de apoyo opcional; no altera la cifra. La titular decide las candidaturas. El sistema no decide sobre terceros.
+- **Descripción:** job-helper es software local que ayuda a una sola persona a acotar ofertas de empleo. Recoge ofertas en LinkedIn o en ficheros de prueba y las puntúa con reglas locales (`score_offer` en dominio). Groq (`GroqFitExplainer`) genera texto de apoyo opcional; `GroqCoverLetterGenerator` redacta cartas bajo demanda en el notebook para ofertas ya seleccionadas. Ningún modelo altera la puntuación. La titular decide las candidaturas y el envío de cartas. El sistema no decide sobre terceros.
 - **Rol de la persona responsable:** Responsable del despliegue en su propio PC (uso no profesional como proveedor).
 
 Fuente: docs/CONSTITUTION.md, sección «Objetivo»; README.md
@@ -13,10 +13,10 @@ Fuente: docs/CONSTITUTION.md, sección «Objetivo»; README.md
 ## Categoría propuesta
 
 - **Categoría:** Riesgo mínimo
-- **Motivo:** Herramienta de productividad personal. Las reglas locales puntúan el encaje; Groq redacta texto de apoyo; la titular elige las candidaturas y el sistema no decide sobre terceros. No encaja en prácticas prohibidas ni en los sistemas de alto riesgo del anexo III en el uso previsto.
+- **Motivo:** Herramienta de productividad personal. Las reglas locales puntúan el encaje; Groq redacta texto de apoyo y cartas solo si la titular lo pide; la titular elige las candidaturas y el sistema no decide sobre terceros. No encaja en prácticas prohibidas ni en los sistemas de alto riesgo del anexo III en el uso previsto.
 - **Artículos y anexos:** Art. 6 (fuera de alto riesgo en el despliegue actual); art. 50 no aplica mientras no haya interacción con el público como chatbot obligatorio.
 
-Fuente: pyproject.toml (`groq`, `mem0ai`); `src/job_helper/infrastructure/ai/groq_fit_model.py`; docs/CONSTITUTION.md
+Fuente: pyproject.toml (`groq`, `mem0ai`); `src/job_helper/infrastructure/ai/groq_fit_model.py`; `src/job_helper/infrastructure/ai/groq_cover_letter.py`; docs/CONSTITUTION.md
 
 ## Recorrido de la clasificación
 
