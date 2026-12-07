@@ -20,7 +20,11 @@ _PLACEHOLDER = re.compile(
 )
 
 
-def validate_cover_letter_markdown(text: str) -> tuple[bool, str]:
+def validate_cover_letter_markdown(
+    text: str,
+    *,
+    output_language: str = "español",
+) -> tuple[bool, str]:
     """Devuelve (válida, motivo breve para el usuario si no lo es)."""
     cleaned = strip_control_characters(text)
     if not cleaned:
@@ -39,7 +43,7 @@ def validate_cover_letter_markdown(text: str) -> tuple[bool, str]:
         )
     if _PLACEHOLDER.search(cleaned):
         return False, "La carta contiene marcadores de datos faltantes visibles."
-    if not _has_letter_structure(cleaned):
+    if not _has_letter_structure(cleaned, output_language=output_language):
         return (
             False,
             "La carta no tiene la estructura esperada (asunto, saludo y cierre).",
@@ -47,12 +51,21 @@ def validate_cover_letter_markdown(text: str) -> tuple[bool, str]:
     return True, ""
 
 
-def _has_letter_structure(text: str) -> bool:
+def _has_letter_structure(text: str, *, output_language: str) -> bool:
     lowered = text.lower()
-    if "asunto" not in lowered:
-        return False
-    if "estimad" not in lowered:
-        return False
-    if "atentamente" not in lowered:
-        return False
-    return True
+    del output_language
+    has_header = "asunto" in lowered or "subject" in lowered
+    has_greeting = (
+        "estimad" in lowered or "dear" in lowered or "to whom it may concern" in lowered
+    )
+    has_close = any(
+        phrase in lowered
+        for phrase in (
+            "atentamente",
+            "sincerely",
+            "kind regards",
+            "best regards",
+            "regards",
+        )
+    )
+    return has_header and has_greeting and has_close

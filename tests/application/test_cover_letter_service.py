@@ -142,6 +142,22 @@ Atentamente.
     assert "Backend" in outcome.markdown
 
 
+def test_generate_sanitizes_insufficient_info_message() -> None:
+    outcome = generate_cover_letter(
+        CoverLetterRequest(
+            fit=_fit(),
+            criteria=_criteria(),
+            profile_text="## Stack\n\n- Python\n",
+            template_reference="plantilla",
+        ),
+        generator=_StubGenerator(
+            CoverLetterInsufficientInfo(message="<b>falta</b> información"),
+        ),
+    )
+    assert isinstance(outcome, CoverLetterInsufficientInfo)
+    assert "<b>" not in outcome.message
+
+
 def test_generate_propagates_insufficient_info() -> None:
     outcome = generate_cover_letter(
         CoverLetterRequest(

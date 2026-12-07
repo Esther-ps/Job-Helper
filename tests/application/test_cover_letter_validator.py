@@ -35,3 +35,19 @@ def test_validate_rejects_internal_references() -> None:
     bad = _SAMPLE + "\n\nPuntuación total: 88 / 100"
     ok, _reason = validate_cover_letter_markdown(bad)
     assert not ok
+
+
+_ENGLISH = """**Subject: Application for Backend Developer**
+
+Dear hiring team at Acme:
+
+I would like to apply for the Backend Developer role.
+
+Sincerely.
+"""
+
+
+def test_validate_accepts_english_structure() -> None:
+    ok, reason = validate_cover_letter_markdown(_ENGLISH, output_language="inglés")
+    assert ok, reason
+    assert reason == ""

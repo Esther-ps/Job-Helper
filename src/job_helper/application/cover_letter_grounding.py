@@ -1,0 +1,144 @@
+"""Contraste de la carta con perfil y oferta (sin confiar solo en el modelo)."""
+
+from __future__ import annotations
+
+import re
+
+from job_helper.application.cover_letter_generator import CoverLetterFitHints
+from job_helper.domain.job_offer import JobOffer
+from job_helper.domain.profile_stack import parse_tech_stack_for_scoring
+from job_helper.domain.text_matching import normalize_text
+
+_MASTERY_CLAIM = re.compile(
+    r"\b("
+    r"domino|dominio|experto|expert|proficient|skilled|solid experience|"
+    r"amplia experiencia|experiencia sólida|years of experience|"
+    r"cuento con|poseo|tengo experiencia"
+    r")\b",
+    re.IGNORECASE,
+)
+_LEARNING_QUALIFIER = re.compile(
+    r"\b(en aprendizaje|learning|familiariz|conocimientos básicos|básico)\b",
+    re.IGNORECASE,
+)
+_POSITIVE_NEAR_UNMET = re.compile(
+    r"\b(cumplo|satisfaco|domino|experiencia en|experience in|skilled in)\b",
+    re.IGNORECASE,
+)
+_WINDOW = 80
+
+
+def validate_cover_letter_grounding(
+    letter: str,
+    *,
+    profile_text: str,
+    offer: JobOffer,
+    fit_hints: CoverLetterFitHints | None,
+) -> tuple[bool, str]:
+    normalized_letter = normalize_text(letter)
+    if not normalized_letter:
+        return False, "La carta está vacía."
+    stack = parse_tech_stack_for_scoring(profile_text)
+    mastered = {normalize_text(skill) for skill in stack.mastered if skill.strip()}
+    learning = {normalize_text(skill) for skill in stack.learning if skill.strip()}
+    if not _learning_not_presented_as_mastered(
+        letter,
+        learning=learning,
+        mastered=mastered,
+    ):
+        return (
+            False,
+            "La carta presenta una competencia en aprendizaje como dominada.",
+        )
+    if fit_hints and not _unmet_not_claimed_as_met(letter, fit_hints=fit_hints):
+        return (
+            False,
+            "La carta afirma cubrir un requisito que el perfil no respalda.",
+        )
+    if not _offer_requirement_not_invented(
+        letter,
+        profile_skills=mastered | learning,
+        offer=offer,
+    ):
+        return (
+            False,
+            "La carta atribuye competencias sin respaldo en el perfil.",
+        )
+    return True, ""
+
+
+def _learning_not_presented_as_mastered(
+    letter: str,
+    *,
+    learning: set[str],
+    mastered: set[str],
+) -> bool:
+    letter_lower = letter.lower()
+    for skill in learning:
+        if not skill or skill in mastered:
+            continue
+        needle = skill.lower()
+        start_at = 0
+        while True:
+            index = letter_lower.find(needle, start_at)
+            if index < 0:
+                break
+            start = max(0, index - _WINDOW)
+            end = min(len(letter), index + len(needle) + _WINDOW)
+            window = letter[start:end]
+            if not _LEARNING_QUALIFIER.search(window) and _MASTERY_CLAIM.search(
+                window,
+            ):
+                return False
+            start_at = index + len(needle)
+    return True
+
+
+def _unmet_not_claimed_as_met(
+    letter: str,
+    *,
+    fit_hints: CoverLetterFitHints,
+) -> bool:
+    letter_lower = letter.lower()
+    for phrase in fit_hints.unmet_requirements:
+        norm = normalize_text(phrase)
+        if len(norm) < 4:
+            continue
+        needle = norm.lower()
+        start_at = 0
+        while True:
+            index = letter_lower.find(needle, start_at)
+            if index < 0:
+                break
+            start = max(0, index - _WINDOW)
+            end = min(len(letter), index + len(needle) + _WINDOW)
+            if _POSITIVE_NEAR_UNMET.search(letter[start:end]):
+                return False
+            start_at = index + len(needle)
+    return True
+
+
+def _offer_requirement_not_invented(
+    letter: str,
+    *,
+    profile_skills: set[str],
+    offer: JobOffer,
+) -> bool:
+    offer_words = {
+        word
+        for word in re.findall(r"[a-z0-9+#]{4,}", normalize_text(offer.description))
+        if word not in profile_skills
+    }
+    letter_lower = letter.lower()
+    for word in offer_words:
+        start_at = 0
+        while True:
+            index = letter_lower.find(word, start_at)
+            if index < 0:
+                break
+            start = max(0, index - _WINDOW)
+            end = min(len(letter), index + len(word) + _WINDOW)
+            if _MASTERY_CLAIM.search(letter[start:end]):
+                return False
+            start_at = index + len(word)
+    return True

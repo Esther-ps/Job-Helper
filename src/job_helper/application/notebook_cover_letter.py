@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import ipywidgets as widgets
-from IPython.display import Javascript, display
+from IPython.display import display
 
 from job_helper.application.cover_letter_errors import (
     CoverLetterServiceError,
@@ -24,7 +23,21 @@ from job_helper.application.cover_letter_service import (
     CoverLetterRequest,
     generate_cover_letter,
 )
+from job_helper.application.notebook_clipboard import copy_text_to_system_clipboard
+from job_helper.application.notebook_cover_letter_session import CoverLetterSessionStore
+from job_helper.application.notebook_safe_text import safe_notebook_html_paragraph
 from job_helper.domain.offer_fit import OfferFit
+
+
+def should_request_cover_letter_generation(
+    *,
+    regenerate: bool,
+    has_draft: bool,
+) -> bool:
+    """Evita llamar a Groq si ya hay borrador y no se pidió regenerar."""
+    if regenerate:
+        return True
+    return not has_draft
 
 
 class _CoverLetterAppPort:
@@ -52,6 +65,7 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
             ),
         )
         return
+    session = CoverLetterSessionStore()
     options = [
         (f"{fit.offer.title} ({fit.offer.company or 'sin empresa'})", index)
         for index, fit in enumerate(offers)
@@ -92,19 +106,33 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
     copy_btn = widgets.Button(description="Copiar borrador")
     export_btn = widgets.Button(description="Exportar Markdown")
 
+    _current_oid: dict[str, str | None] = {"id": None}
+
     def _current_fit() -> OfferFit:
         return offers[selector.value]
 
+    def _current_id() -> str:
+        return _current_fit().offer.linkedin_id
+
     def _set_status(message: str, *, error: bool = False) -> None:
-        css = "color:#dc2626" if error else "color:#166534"
-        status.value = f"<p style='{css}'>{message}</p>"
+        status.value = safe_notebook_html_paragraph(message, error=error)
+
+    def _persist_current() -> None:
+        oid = _current_oid["id"]
+        if oid is not None:
+            session.save(oid, draft=draft.value, pending=pending.value)
+
+    def _restore_for(oid: str) -> None:
+        state = session.load(oid)
+        draft.value = state.draft
+        pending.value = state.pending
+        apply_btn.layout.display = "inline-flex" if state.pending.strip() else "none"
 
     def _update_export_hint() -> None:
-        path = default_cover_letter_path(app.data_dir, _current_fit().offer.linkedin_id)
+        path = default_cover_letter_path(app.data_dir, _current_id())
         export_info.value = f"<p><small>Exporta a: {path}</small></p>"
         overwrite.layout.display = "block" if path.is_file() else "none"
-        if not path.is_file():
-            overwrite.value = False
+        overwrite.value = False
 
     def _generator_or_error():
         generator = app.open_cover_letter_generator()
@@ -116,6 +144,16 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
         return generator
 
     def _run_generation(*, regenerate: bool) -> None:
+        if not should_request_cover_letter_generation(
+            regenerate=regenerate,
+            has_draft=bool(draft.value.strip()),
+        ):
+            _set_status(
+                "Ya hay un borrador. Usa «Regenerar» para otra versión "
+                "sin perder tus ediciones.",
+                error=True,
+            )
+            return
         try:
             generator = _generator_or_error()
             outcome = generate_cover_letter(
@@ -140,21 +178,16 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
         if regenerate:
             pending.value = outcome.markdown
             apply_btn.layout.display = "inline-flex"
+            _persist_current()
             _set_status(
                 "Nueva versión generada. Tu borrador no ha cambiado; "
                 "puedes aplicarla cuando quieras.",
             )
             return
-        if draft.value.strip():
-            _set_status(
-                "Ya hay un borrador. Usa «Regenerar» para obtener otra versión "
-                "sin perder tus ediciones.",
-                error=True,
-            )
-            return
         draft.value = outcome.markdown
         pending.value = ""
         apply_btn.layout.display = "none"
+        _persist_current()
         _set_status("Carta generada. Revísala y edítala antes de usarla.")
 
     def _on_generate(_btn: widgets.Button) -> None:
@@ -168,6 +201,7 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
             draft.value = pending.value
             pending.value = ""
             apply_btn.layout.display = "none"
+            _persist_current()
             _set_status("Borrador actualizado con la nueva versión.")
 
     def _on_copy(_btn: widgets.Button) -> None:
@@ -175,11 +209,17 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
         if not text.strip():
             _set_status("No hay texto en el borrador para copiar.", error=True)
             return
-        display(Javascript(f"navigator.clipboard.writeText({json.dumps(text)})"))
+        if not copy_text_to_system_clipboard(text):
+            _set_status(
+                "No se pudo copiar al portapapeles. Selecciona el texto y "
+                "usa Ctrl+C manualmente.",
+                error=True,
+            )
+            return
         _set_status("Borrador copiado al portapapeles.")
 
     def _on_export(_btn: widgets.Button) -> None:
-        path = default_cover_letter_path(app.data_dir, _current_fit().offer.linkedin_id)
+        path = default_cover_letter_path(app.data_dir, _current_id())
         try:
             export_cover_letter_markdown(
                 path,
@@ -192,10 +232,11 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
         _set_status(f"Carta exportada a {path}.")
         _update_export_hint()
 
-    def _on_select_change(_change) -> None:
-        draft.value = ""
-        pending.value = ""
-        apply_btn.layout.display = "none"
+    def _on_select_change(change) -> None:
+        del change
+        _persist_current()
+        _current_oid["id"] = _current_id()
+        _restore_for(_current_oid["id"])
         status.value = ""
         _update_export_hint()
 
@@ -206,6 +247,8 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
     export_btn.on_click(_on_export)
     selector.observe(_on_select_change, names="value")
 
+    _current_oid["id"] = _current_id()
+    _restore_for(_current_oid["id"])
     _update_export_hint()
     box = widgets.VBox(
         [

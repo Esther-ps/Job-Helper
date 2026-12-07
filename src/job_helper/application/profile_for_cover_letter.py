@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 
-from job_helper.domain.sensitive_text import (
-    redact_contact_text,
-    strip_control_characters,
+from job_helper.domain.cover_letter_prompt_sanitizer import (
+    sanitize_text_for_cover_letter_prompt,
 )
+from job_helper.domain.sensitive_text import strip_control_characters
 
 _SECTION_RE = re.compile(r"^##\s+", re.MULTILINE)
 _SKIP_SECTIONS = frozenset({"resumen"})
@@ -26,9 +26,9 @@ def profile_for_cover_letter_prompt(profile_text: str) -> str:
             continue
         block = f"## {heading}\n{body}".strip() if heading else body.strip()
         if block:
-            kept.append(redact_contact_text(block))
+            kept.append(sanitize_text_for_cover_letter_prompt(block))
     combined = "\n\n".join(part for part in kept if part.strip())
-    return redact_contact_text(combined)
+    return sanitize_text_for_cover_letter_prompt(combined)
 
 
 def _split_sections(text: str) -> list[tuple[str, str]]:

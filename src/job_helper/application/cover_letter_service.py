@@ -13,8 +13,12 @@ from job_helper.application.cover_letter_generator import (
     CoverLetterInsufficientInfo,
     CoverLetterText,
 )
+from job_helper.application.cover_letter_grounding import (
+    validate_cover_letter_grounding,
+)
 from job_helper.application.cover_letter_language import cover_letter_output_language
 from job_helper.application.cover_letter_validator import validate_cover_letter_markdown
+from job_helper.application.notebook_safe_text import safe_notebook_message
 from job_helper.application.profile_for_cover_letter import (
     profile_for_cover_letter_prompt,
 )
@@ -104,11 +108,26 @@ def generate_cover_letter(
             "El proveedor no devolvió una carta válida. Inténtalo de nuevo."
         ) from exc
     if isinstance(outcome, CoverLetterInsufficientInfo):
-        return outcome
-    valid, reason = validate_cover_letter_markdown(outcome.markdown)
+        return CoverLetterInsufficientInfo(
+            message=safe_notebook_message(outcome.message),
+        )
+    valid, reason = validate_cover_letter_markdown(
+        outcome.markdown,
+        output_language=output_language,
+    )
     if not valid:
         raise CoverLetterServiceError(
             f"La carta generada no pasó la validación: {reason}"
+        )
+    grounded, ground_reason = validate_cover_letter_grounding(
+        outcome.markdown,
+        profile_text=request.profile_text,
+        offer=offer,
+        fit_hints=build_fit_hints(request.fit),
+    )
+    if not grounded:
+        raise CoverLetterServiceError(
+            f"La carta generada no pasó la validación: {ground_reason}"
         )
     return CoverLetterText(markdown=strip_control_characters(outcome.markdown))
 
