@@ -79,8 +79,9 @@ def classify_empty_job_detail(
         return JobDetailDiscardReason.NO_DESCRIPTION
     if linkedin_id not in html and not _job_shell_present(lowered):
         return JobDetailDiscardReason.NOT_FOUND
-    if _job_shell_present(lowered) and not extract_description_from_detail_html(
-        html
-    ).strip():
+    if (
+        _job_shell_present(lowered)
+        and not extract_description_from_detail_html(html).strip()
+    ):
         return JobDetailDiscardReason.NO_DESCRIPTION
     return JobDetailDiscardReason.EXTRACTION_FAILED

@@ -28,6 +28,23 @@ def test_parse_stack_without_section_returns_empty() -> None:
     assert stack.learning == ()
 
 
+def test_parse_stack_ignores_category_headers_when_bullets_present() -> None:
+    profile = """## Stack
+
+### En aprendizaje
+
+Lenguajes de programación
+Backend
+- Python
+- NestJS
+
+Frontend
+- React
+"""
+    stack = parse_stack_technologies(profile)
+    assert stack.learning == ("Python", "NestJS", "React")
+
+
 def test_parse_stack_strips_markdown_bullets() -> None:
     profile = """## Stack
 

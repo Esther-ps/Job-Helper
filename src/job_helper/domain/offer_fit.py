@@ -6,6 +6,10 @@ from enum import StrEnum
 
 from pydantic import Field
 
+from job_helper.domain.dimension_status import (
+    OfferDimensionStatuses,
+    ScoringReliability,
+)
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.model import DomainModel
 from job_helper.shared.errors import fail
@@ -22,6 +26,7 @@ class OfferScoreStatus(StrEnum):
 
 class ExplanationStatus(StrEnum):
     NOT_EVALUATED = "not_evaluated"
+    GENERATION_FAILED = "generation_failed"
     REJECTED = "rejected"
     PARTIALLY_REJECTED = "partially_rejected"
     EVALUATED = "evaluated"
@@ -58,6 +63,11 @@ class OfferFit(DomainModel):
     offer: JobOffer
     score: int
     dimension_scores: OfferDimensionScores
+    dimension_statuses: OfferDimensionStatuses = Field(
+        default_factory=OfferDimensionStatuses.all_evaluated
+    )
+    scoring_reliability: ScoringReliability = ScoringReliability.HIGH
+    scoring_fingerprint: str = ""
     explanation: str
     strengths: tuple[str, ...]
     unmet_requirements: tuple[str, ...]
@@ -93,6 +103,9 @@ def build_offer_fit(
     offer: JobOffer,
     score: int,
     dimension_scores: OfferDimensionScores,
+    dimension_statuses: OfferDimensionStatuses | None = None,
+    scoring_reliability: ScoringReliability = ScoringReliability.HIGH,
+    scoring_fingerprint: str = "",
     explanation: str,
     strengths: tuple[str, ...],
     unmet_requirements: tuple[str, ...],
@@ -107,6 +120,9 @@ def build_offer_fit(
         offer=offer,
         score=score,
         dimension_scores=dimension_scores,
+        dimension_statuses=dimension_statuses or OfferDimensionStatuses.all_evaluated(),
+        scoring_reliability=scoring_reliability,
+        scoring_fingerprint=scoring_fingerprint,
         explanation=explanation,
         strengths=strengths,
         unmet_requirements=unmet_requirements,

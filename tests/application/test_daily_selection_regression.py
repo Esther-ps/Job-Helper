@@ -68,7 +68,9 @@ def regression_criteria():
 
 @pytest.fixture
 def profile_text() -> str:
-    return """## Stack\n\n### Dominado\n\nPython\n\n## Experiencia\n\nmid remoto\n"""
+    return (
+        """## Stack\n\n### En aprendizaje\n\nPython\n\n## Experiencia\n\nmid remoto\n"""
+    )
 
 
 def test_excluded_offer_skipped_on_second_run_without_opening(
@@ -581,7 +583,7 @@ def test_score_offers_survives_groq_explainer_failure(
     store = SqliteOfferScoreStore(tmp_path / "scores.sqlite")
 
     class BrokenExplainer:
-        def explain(self, offer, *, criteria, profile_text, score):
+        def explain(self, offer, *, criteria, profile_text, score, **kwargs):
             del offer, criteria, profile_text, score
             raise RuntimeError("groq down")
 
@@ -595,7 +597,8 @@ def test_score_offers_survives_groq_explainer_failure(
     )
     assert len(scored.above_threshold) == 1
     assert (
-        scored.above_threshold[0].explanation_status is ExplanationStatus.NOT_EVALUATED
+        scored.above_threshold[0].explanation_status
+        is ExplanationStatus.GENERATION_FAILED
     )
 
 

@@ -153,8 +153,26 @@ class RubricWeights(DomainModel):
         )
 
 
+class UnknownDimensionScores(DomainModel):
+    """Puntuación 0–100 cuando la dimensión no tiene dato evaluable."""
+
+    seniority: int = 50
+    modality: int = 50
+    location: int = 50
+    company_trust: int = 50
+    company_size: int = 50
+
+    @model_validator(mode="after")
+    def _validate_range(self) -> UnknownDimensionScores:
+        for field_name, value in self.model_dump().items():
+            if not isinstance(value, int) or value < 0 or value > 100:
+                raise domain_error("criteria.rules.unknown_dimension_score", field_name)
+        return self
+
+
 class ScoringRules(DomainModel):
     missing_salary_does_not_penalize: bool
+    unknown_dimension_score: UnknownDimensionScores = UnknownDimensionScores()
 
 
 class Criteria(DomainModel):

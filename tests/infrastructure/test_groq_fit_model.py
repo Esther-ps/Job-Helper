@@ -151,7 +151,7 @@ def test_explain_omits_url_and_linkedin_id_from_groq_payload(example_criteria) -
         "content"
     ]
     payload = json.loads(user_message)
-    offer_block = payload["offer"]
+    offer_block = payload["job_offer"]
     assert "url" not in offer_block
     assert "linkedin_id" not in offer_block
     assert linkedin_id not in user_message
@@ -268,8 +268,9 @@ def test_explain_uses_json_schema_without_score(example_criteria) -> None:
     user_message = kwargs["messages"][1]["content"]
     assert "domain_score" in user_message
     assert '"domain_score": 70' in user_message
-    assert "profile_text" in user_message
-    assert "offer" in user_message
+    assert "candidate_profile" in user_message
+    assert "job_offer" in user_message
+    assert "dimension_scores" in user_message
 
 
 def test_system_prompt_does_not_penalize_missing_salary_when_rule_allows() -> None:
@@ -292,7 +293,7 @@ def test_system_prompt_allows_missing_salary_penalty_when_rule_disabled() -> Non
 
 def test_system_prompt_does_not_recalculate_domain_score() -> None:
     prompt = _system_prompt(rules=ScoringRules(missing_salary_does_not_penalize=True))
-    assert "no la recalcules" in prompt
+    assert "no las recalcules" in prompt
     assert "reglas objetivas" in prompt
 
 

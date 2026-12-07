@@ -5,7 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from job_helper.application.fit_explainer import FitExplanation
-from job_helper.domain.offer_fit import ExplanationFieldStatuses, ExplanationStatus
+from job_helper.application.fit_explanation_grounding import grounded_fit_explanation
+from job_helper.domain.dimension_status import OfferDimensionStatuses
+from job_helper.domain.job_offer import JobOffer
+from job_helper.domain.offer_fit import (
+    ExplanationFieldStatuses,
+    ExplanationStatus,
+    OfferDimensionScores,
+)
 from job_helper.domain.sensitive_text import (
     contains_forbidden_sensitive_text,
     strip_control_characters,
@@ -31,8 +38,27 @@ def sanitize_fit_explanation(
     *,
     offer_description: str = "",
     prompt_offer_description: str = "",
+    offer: JobOffer | None = None,
+    profile_text: str = "",
+    domain_score: int | None = None,
+    dimension_scores: OfferDimensionScores | None = None,
+    dimension_statuses: OfferDimensionStatuses | None = None,
 ) -> SanitizedFitExplanation:
     """Descarta explicaciones inválidas, con contacto o copia de la descripción."""
+    if (
+        offer is not None
+        and dimension_scores is not None
+        and dimension_statuses is not None
+        and domain_score is not None
+    ):
+        raw = grounded_fit_explanation(
+            raw,
+            offer=offer,
+            profile_text=profile_text,
+            domain_score=domain_score,
+            dimension_scores=dimension_scores,
+            dimension_statuses=dimension_statuses,
+        )
     description_sources = _description_sources(
         offer_description,
         prompt_offer_description,

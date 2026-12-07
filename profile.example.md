@@ -4,19 +4,20 @@ Ada Martín es una desarrolladora backend de ejemplo y busca trabajo remoto.
 
 ## Experiencia
 
-Tres años en Ejemplo Software S.L. manteniendo APIs HTTP.
+**Backend (mid):** tres años en Ejemplo Software S.L. manteniendo APIs HTTP.
 
 ## Stack
 
-El stack de Ada Martín separa lo que ya domina de lo que está aprendiendo.
+Una competencia o tecnología por viñeta. Si mezclas ámbitos (p. ej. sanidad y desarrollo), indica en la primera línea qué ámbito usa cada subsección (`Sanidad (senior) en «Dominado». Desarrollo (junior) en «En aprendizaje».`) y declara el nivel en `## Experiencia` con el formato `**Ámbito (nivel):**`. El encaje técnico pondera dominado (peso 100) y en aprendizaje (peso 50) solo en los ámbitos que la oferta activa; no pongas títulos de categoría sueltos sin viñeta.
 
 ### Dominado
 
-Python y PostgreSQL.
+- Python
+- PostgreSQL
 
 ### En aprendizaje
 
-Go.
+- Go
 
 ## Idiomas
 

@@ -119,7 +119,36 @@ _COMPANY_SELECTORS = (
 _LOCATION_SELECTORS = (
     "span.job-details-jobs-unified-top-card__bullet",
     "span.tvm__text.job-details-jobs-unified-top-card__bullet",
+    "span.tvm__text--low-emphasis",
 )
+
+_EVALUATE_READ_HEADER = """() => {
+    const pick = (selectors) => {
+        for (const sel of selectors) {
+            for (const node of document.querySelectorAll(sel)) {
+                const text = (node.innerText || node.textContent || '').trim();
+                if (text) return text;
+            }
+        }
+        return '';
+    };
+    const title = pick([
+        'h1.job-details-jobs-unified-top-card__job-title',
+        'h2.job-details-jobs-unified-top-card__job-title',
+        'h1.t-24',
+    ]);
+    const company = pick([
+        'a.job-details-jobs-unified-top-card__company-name',
+        'span.job-details-jobs-unified-top-card__company-name',
+        '.job-details-jobs-unified-top-card__company-name a',
+    ]);
+    const location = pick([
+        'span.job-details-jobs-unified-top-card__bullet',
+        'span.tvm__text.job-details-jobs-unified-top-card__bullet',
+        'span.tvm__text--low-emphasis',
+    ]);
+    return { title, company, location };
+}"""
 
 _SHOW_MORE_BUTTON_SELECTORS = (
     "button.jobs-description__footer-button",
@@ -134,6 +163,8 @@ _SHOW_MORE_LABELS = (
 )
 
 _PER_SELECTOR_WAIT_MS = 4_000
+
+
 def scroll_job_detail_into_view(page: Any) -> None:
     evaluate = getattr(page, "evaluate", None)
     if not callable(evaluate):
@@ -291,6 +322,9 @@ def read_description_from_page(page: Any) -> str:
 
 def read_job_header_from_page(page: Any) -> dict[str, str]:
     """Título, empresa y ubicación visibles en la ficha."""
+    bundled = _read_header_via_evaluate(page)
+    if bundled:
+        return bundled
     header: dict[str, str] = {}
     for selector in _TITLE_SELECTORS:
         title = _visible_text(page, selector) or _text_via_evaluate(page, selector)
@@ -307,4 +341,22 @@ def read_job_header_from_page(page: Any) -> dict[str, str]:
         if location:
             header["location"] = location
             break
+    return header
+
+
+def _read_header_via_evaluate(page: Any) -> dict[str, str]:
+    evaluate = getattr(page, "evaluate", None)
+    if not callable(evaluate):
+        return {}
+    try:
+        payload = evaluate(_EVALUATE_READ_HEADER)
+    except Exception:
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    header: dict[str, str] = {}
+    for key in ("title", "company", "location"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            header[key] = value.strip()
     return header

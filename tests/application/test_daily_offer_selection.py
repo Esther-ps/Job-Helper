@@ -94,13 +94,13 @@ def _criteria(*, fit_threshold: int = 70, max_offers_opened: int = 30) -> Criter
 
 _PROFILE = """## Stack
 
-### Dominado
+### En aprendizaje
 
 Python
 
 ## Experiencia
 
-mid remoto
+**Backend (mid):** varios años en APIs remotas.
 """
 
 
@@ -153,7 +153,12 @@ class FakeOfferScoreStore:
     def seen_ids(self) -> frozenset[str]:
         return frozenset(self._records)
 
-    def collection_skip_plan(self, *, criteria_fingerprint: str):
+    def collection_skip_plan(
+        self,
+        *,
+        criteria_fingerprint: str,
+        scoring_fingerprint: str = "",
+    ):
         from job_helper.application.collection_skip import CollectionSkipPlan
 
         excluded = {
@@ -161,9 +166,17 @@ class FakeOfferScoreStore:
             for linkedin_id, fingerprint in self._exclusions.items()
             if fingerprint == criteria_fingerprint
         }
+        scored = self.scored_ids_for_fingerprint(scoring_fingerprint)
         return CollectionSkipPlan(
-            scored=frozenset(self._records),
+            scored=scored,
             excluded=frozenset(excluded),
+        )
+
+    def scored_ids_for_fingerprint(self, scoring_fingerprint: str) -> frozenset[str]:
+        return frozenset(
+            linkedin_id
+            for linkedin_id, fit in self._records.items()
+            if fit.scoring_fingerprint == scoring_fingerprint
         )
 
     def record_exclusion(
@@ -206,11 +219,20 @@ class FakeOfferScoreStore:
 
 
 class FailingReadStore:
-    def collection_skip_plan(self, *, criteria_fingerprint: str):
-        del criteria_fingerprint
+    def collection_skip_plan(
+        self,
+        *,
+        criteria_fingerprint: str,
+        scoring_fingerprint: str = "",
+    ):
+        del criteria_fingerprint, scoring_fingerprint
         raise OSError("disk")
 
     def seen_ids(self) -> frozenset[str]:
+        raise OSError("disk")
+
+    def scored_ids_for_fingerprint(self, scoring_fingerprint: str) -> frozenset[str]:
+        del scoring_fingerprint
         raise OSError("disk")
 
     def record_exclusion(

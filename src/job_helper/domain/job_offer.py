@@ -26,3 +26,5 @@ class JobOffer(DomainModel):
     contract_type: str
     sector: str
     url: str
+    company_trust_signals: tuple[str, ...] = ()
+    company_employee_range: tuple[int, int] | None = None

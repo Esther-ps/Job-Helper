@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from job_helper.application.collection_skip import CollectionSkipPlan
 from job_helper.application.daily_selection_recovery import (
-    build_recovery_snapshot,
     mirror_recovery_json_from_store,
 )
+from job_helper.application.explanation_backfill import backfill_pending_explanations
 from job_helper.application.fit_explainer import FitExplainer
 from job_helper.application.offer_collection import (
     OfferCollectionQuotaExceeded,
@@ -24,8 +24,12 @@ from job_helper.application.offer_scoring import (
     remember_scored_offers,
     score_offers,
 )
+from job_helper.application.offer_snapshot_backfill import (
+    backfill_missing_offer_snapshots,
+)
 from job_helper.application.offer_source import OfferSource
 from job_helper.application.recovery_snapshot import RECOVERY_KEEP
+from job_helper.application.recovery_sync import persist_recovery_snapshot
 from job_helper.application.run_brake import (
     RiskDetectedError,
     RunBlockedError,
@@ -39,8 +43,12 @@ from job_helper.application.selection_diagnostics import (
     empty_selection_diagnostics,
     resolve_empty_message,
 )
+from job_helper.application.stale_offer_rescore import rescore_stale_offers
 from job_helper.domain.criteria import Criteria
-from job_helper.domain.criteria_fingerprint import exclusion_criteria_fingerprint
+from job_helper.domain.criteria_fingerprint import (
+    exclusion_criteria_fingerprint,
+    scoring_criteria_fingerprint,
+)
 from job_helper.domain.human_pacer import between_steps_delay, startup_delay
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.offer_fit import (
@@ -135,11 +143,33 @@ def run_daily_offer_selection(
 
     run_result = RUN_RESULT_FAILED
     should_finish = True
+    rescored_count = 0
     try:
         try:
             criteria_fingerprint = exclusion_criteria_fingerprint(criteria)
+            scoring_fingerprint = scoring_criteria_fingerprint(
+                criteria,
+                profile_text=profile_text,
+            )
+            recovery_snap = score_store.load_recovery_snapshot()
+            backfill_missing_offer_snapshots(
+                score_store,
+                recovery=recovery_snap,
+                fit_threshold=criteria.limits.fit_threshold,
+            )
+            rescored_batch = rescore_stale_offers(
+                score_store=score_store,
+                criteria=criteria,
+                profile_text=profile_text,
+                fit_explainer=fit_explainer,
+            )
+            rescored_count = len(rescored_batch)
+            if rescored_batch:
+                score_store.put_all(rescored_batch, recovery=RECOVERY_KEEP)
+                remember_scored_offers(offer_memory, rescored_batch)
             skip_plan = score_store.collection_skip_plan(
                 criteria_fingerprint=criteria_fingerprint,
+                scoring_fingerprint=scoring_fingerprint,
             )
         except DomainError:
             raise
@@ -175,13 +205,19 @@ def run_daily_offer_selection(
             persist=False,
         )
         selection = limit_daily_selection(scored.above_threshold)
+        scoring_diag = build_scoring_diagnostics(
+            scored.batch,
+            fit_threshold=criteria.limits.fit_threshold,
+            selected_count=len(selection),
+        )
+        if rescored_count:
+            scoring_diag = replace(
+                scoring_diag,
+                rescored_from_store=rescored_count,
+            )
         diagnostics = SelectionDiagnostics(
             collection=collection_diagnostics,
-            scoring=build_scoring_diagnostics(
-                scored.batch,
-                fit_threshold=criteria.limits.fit_threshold,
-                selected_count=len(selection),
-            ),
+            scoring=scoring_diag,
         )
         empty_message = (
             ""
@@ -196,13 +232,23 @@ def run_daily_offer_selection(
             empty_message=empty_message,
             diagnostics=diagnostics,
         )
-        recovery = build_recovery_snapshot(
-            offers=selection_result.offers,
-            fit_threshold=criteria.limits.fit_threshold,
-        )
-        recovery_write = recovery if recovery is not None else RECOVERY_KEEP
         try:
-            score_store.put_all(scored.batch, recovery=recovery_write)
+            if scored.batch:
+                score_store.put_all(scored.batch, recovery=RECOVERY_KEEP)
+            explained_batch = backfill_pending_explanations(
+                score_store=score_store,
+                criteria=criteria,
+                profile_text=profile_text,
+                fit_explainer=fit_explainer,
+            )
+            if explained_batch:
+                score_store.put_all(explained_batch, recovery=RECOVERY_KEEP)
+            persist_recovery_snapshot(
+                score_store,
+                criteria=criteria,
+                profile_text=profile_text,
+                selection=selection_result.offers,
+            )
         except DomainError:
             raise
         except Exception as cause:
@@ -308,6 +354,8 @@ def _format_list_field(
 ) -> str:
     if status is ExplanationStatus.NOT_EVALUATED:
         return "  (sin evaluar)"
+    if status is ExplanationStatus.GENERATION_FAILED:
+        return "  (error al generar con Groq)"
     if status is ExplanationStatus.REJECTED:
         return "  (descartada por validación)"
     if items:
@@ -320,6 +368,8 @@ def _format_list_field(
 def _format_text_field(value: str, *, status: ExplanationStatus) -> str:
     if status is ExplanationStatus.NOT_EVALUATED:
         return "(sin evaluar)"
+    if status is ExplanationStatus.GENERATION_FAILED:
+        return "(error al generar con Groq)"
     if status is ExplanationStatus.REJECTED:
         return "(descartada por validación)"
     cleaned = value.strip()

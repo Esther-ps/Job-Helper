@@ -116,6 +116,8 @@ Copy-Item criteria.example.yaml criteria.yaml
 
 `profile.md` y `criteria.yaml` están en `.gitignore`: no subas tus datos reales al repositorio.
 
+En `## Stack`, escribe **una competencia por viñeta** bajo `### Dominado` y `### En aprendizaje`. Si tienes varios ámbitos, mapéalos en la primera línea y declara el nivel en `## Experiencia` como `**Ámbito (nivel):**`. El encaje técnico pondera dominado y en aprendizaje por ámbito relevante para la oferta.
+
 Comprobar que los criterios cargan:
 
 ```powershell
@@ -134,7 +136,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 | `GROQ_API_KEY`, `GROQ_MODEL` | Explicaciones Groq |
 | `QDRANT_URL` | URL del servidor Qdrant (por defecto `http://localhost:6333`) |
 
-Groq y Qdrant no son necesarios para la puntuación ni para la selección base.
+Groq y Qdrant no son necesarios para la puntuación ni para la selección base. `mem0ai[nlp]` y el modelo `en-core-web-sm` (spaCy) evitan el aviso de lematización de Mem0; Mem0 es auxiliar y no bloquea la selección. Al inicio de cada pasada se rellenan snapshots vacíos desde recuperación, se re-puntúan filas con huella obsoleta y, al final, se generan explicaciones Groq pendientes usando la puntuación ya guardada (sin repetir LinkedIn). El notebook muestra la shortlist actual y, aparte, un **Historial** del snapshot de recuperación que no altera las métricas.
 
 ### 4. Abrir la interfaz Jupyter
 

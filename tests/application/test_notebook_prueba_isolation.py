@@ -82,9 +82,10 @@ def test_prueba_second_run_shows_recovered_shortlist(tmp_path: Path) -> None:
     assert second.error_message is None
     assert second.result is not None
     assert second.recovered_from_history is True
-    assert len(second.result.offers) == len(first.result.offers)
+    assert len(second.result.offers) == 0
+    assert len(second.historical_offers) == len(first.result.offers)
     html_out = app.notebook_selection_html(second)
-    assert "shortlist guardada" in html_out.lower()
+    assert "historial" in html_out.lower()
     assert "jh-card" in html_out
 
     db = app.data_dir / "offer-scores.sqlite"

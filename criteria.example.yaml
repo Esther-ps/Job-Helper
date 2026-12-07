@@ -93,4 +93,16 @@ rubric:
 rules:
   # Si la oferta no publica salario, ese criterio no penaliza.
   missing_salary_does_not_penalize: true
+  # Puntuación por dimensión cuando no hay dato evaluable.
+  unknown_dimension_score:
+    # Sin seniority explícito en la ficha.
+    seniority: 50
+    # Modalidad no indicada.
+    modality: 50
+    # Ubicación no indicada.
+    location: 50
+    # Sin señales de confianza extraíbles.
+    company_trust: 50
+    # Sin rango de empleados publicado.
+    company_size: 50
   # La confianza en la empresa usa solo las señales de company_trust_signals (raíz).

@@ -10,8 +10,10 @@ dependencies = [
     "pydantic>=2.0",
     "pyyaml>=6.0.4",
     "groq>=1.7.0",
-    "mem0ai>=2.2.1",
+    "mem0ai[nlp]>=2.2.1",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
     "fastembed>=0.9.1",
+    "python-dotenv>=1.2.4",
 ]
 
 [dependency-groups]
@@ -28,6 +30,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/job_helper"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

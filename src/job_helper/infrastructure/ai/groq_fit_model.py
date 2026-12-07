@@ -10,7 +10,9 @@ from groq import Groq
 
 from job_helper.application.fit_explainer import FitExplainer, FitExplanation
 from job_helper.domain.criteria import Criteria, ScoringRules
+from job_helper.domain.dimension_status import OfferDimensionStatuses
 from job_helper.domain.job_offer import JobOffer
+from job_helper.domain.offer_fit import OfferDimensionScores
 from job_helper.domain.sensitive_text import redact_contact_text, redact_offer_mapping
 
 
@@ -26,18 +28,35 @@ def _system_prompt(*, rules: ScoringRules) -> str:
     return (
         "Eres un asistente que explica el encaje entre ofertas de empleo y un "
         "perfil profesional.\n"
-        "La puntuación 0-100 ya está calculada con reglas objetivas; no la "
-        "recalcules ni la contradigas.\n"
+        "La puntuación 0-100 y las dimensiones ya están calculadas con reglas "
+        "objetivas; no las recalcules ni las contradigas.\n"
         "Devuelve solo JSON válido según el esquema solicitado.\n"
+        "Separación obligatoria de fuentes:\n"
+        "- ``candidate_profile``: solo habilidades y preferencias del candidato; "
+        "NUNCA son requisitos de la oferta.\n"
+        "- ``job_offer``: solo lo documentado en la ficha de la oferta (título, "
+        "descripción, seniority, etc.). Si un campo está vacío, no lo completes.\n"
+        "- ``search_preferences``: preferencias de búsqueda del candidato; no son "
+        "exigencias del puesto.\n"
         "Reglas:\n"
+        "- No atribuyas a la oferta tecnologías, sectores, seniority ni requisitos "
+        "que no aparezcan en ``job_offer``.\n"
+        "- No derives requisitos del perfil del candidato.\n"
+        "- Si la ficha de la oferta es insuficiente, dilo explícitamente y no "
+        "afirmes encaje técnico o de seniority que no puedas citar desde "
+        "``job_offer``.\n"
+        "- Mantén coherencia con ``scoring.dimension_scores`` (p. ej. encaje "
+        "técnico 0 implica que no hay coincidencias documentadas).\n"
         "- No inventes salario anual, tamaño de empresa ni señales de confianza.\n"
         f"- {salary_rule}\n"
         "- Si faltan tamaño de empresa o señales de confianza, no penalices ese "
         "aspecto en el texto.\n"
-        "- La explicación debe ser breve (1-3 frases) y coherente con la "
-        "puntuación recibida.\n"
-        "- strengths y unmet_requirements: listas de frases cortas (pueden estar "
-        "vacías)."
+        "- La explicación debe ser breve (1-3 frases).\n"
+        "- strengths: solo ventajas respaldadas por datos de la oferta o por "
+        "dimensiones altas ya calculadas.\n"
+        "- unmet_requirements: solo carencias respaldadas por la oferta o por "
+        "dimensiones bajas evaluadas (no por suposiciones).\n"
+        "- Pueden estar vacías las listas."
     )
 
 
@@ -121,16 +140,31 @@ class GroqFitExplainer:
         criteria: Criteria,
         profile_text: str,
         score: int,
+        dimension_scores: OfferDimensionScores | None = None,
+        dimension_statuses: OfferDimensionStatuses | None = None,
     ) -> FitExplanation:
+        dims = dimension_scores or OfferDimensionScores(
+            stack_fit=0,
+            seniority=0,
+            modality_and_location=0,
+            salary=0,
+            company_trust=0,
+            company_size=0,
+        )
+        dim_status = dimension_statuses or OfferDimensionStatuses.all_evaluated()
         payload = {
-            "domain_score": score,
+            "scoring": {
+                "domain_score": score,
+                "dimension_scores": dims.model_dump(),
+                "dimension_statuses": dim_status.model_dump(mode="json"),
+            },
             "rubric": criteria.rubric.model_dump(),
-            "preferences": criteria.preferences.model_dump(mode="json"),
+            "search_preferences": criteria.preferences.model_dump(mode="json"),
             "company_trust_signals": list(criteria.company_trust_signals),
             "rules": criteria.rules.model_dump(),
             "accepted_languages": list(criteria.accepted_languages),
-            "profile_text": redact_contact_text(profile_text),
-            "offer": redact_offer_mapping(_offer_for_prompt(offer)),
+            "candidate_profile": redact_contact_text(profile_text),
+            "job_offer": redact_offer_mapping(_offer_for_prompt(offer)),
         }
         user_content = json.dumps(payload, ensure_ascii=False, indent=2)
         completion = self._client.chat.completions.create(
