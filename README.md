@@ -116,7 +116,7 @@ Copy-Item criteria.example.yaml criteria.yaml
 
 `profile.md` y `criteria.yaml` están en `.gitignore`: no subas tus datos reales al repositorio.
 
-En `## Stack`, escribe **una competencia por viñeta** bajo `### Dominado` y `### En aprendizaje`; el encaje técnico usa solo «En aprendizaje». Convenciones para generadores desde CV: [docs/cv-to-templates.md](docs/cv-to-templates.md).
+En `## Stack`, escribe **una competencia por viñeta** bajo `### Dominado` y `### En aprendizaje`; el encaje técnico usa solo «En aprendizaje».
 
 Comprobar que los criterios cargan:
 
