@@ -35,8 +35,10 @@ class _StubExplainer(FitExplainer):
         criteria: Criteria,
         profile_text: str,
         score: int,
+        dimension_scores=None,
+        dimension_statuses=None,
     ) -> FitExplanation:
-        del criteria, profile_text, score
+        del criteria, profile_text, score, dimension_scores, dimension_statuses
         return FitExplanation(
             explanation=f"Ok para {offer.linkedin_id}",
             strengths=("Encaje",),

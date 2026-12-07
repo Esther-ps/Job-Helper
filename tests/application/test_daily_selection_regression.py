@@ -583,7 +583,7 @@ def test_score_offers_survives_groq_explainer_failure(
     store = SqliteOfferScoreStore(tmp_path / "scores.sqlite")
 
     class BrokenExplainer:
-        def explain(self, offer, *, criteria, profile_text, score):
+        def explain(self, offer, *, criteria, profile_text, score, **kwargs):
             del offer, criteria, profile_text, score
             raise RuntimeError("groq down")
 

@@ -54,6 +54,8 @@ def rescore_stale_offers(
             criteria=criteria,
             profile_text=profile_text,
             domain_score=breakdown.total,
+            dimension_scores=breakdown.dimensions,
+            dimension_statuses=breakdown.dimension_statuses,
             fit_explainer=fit_explainer,
         )
         pending.append(

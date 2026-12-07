@@ -133,8 +133,10 @@ class FakeFitExplainer:
         criteria: Criteria,
         profile_text: str,
         score: int,
+        dimension_scores=None,
+        dimension_statuses=None,
     ) -> FitExplanation:
-        del criteria, profile_text
+        del criteria, profile_text, dimension_scores, dimension_statuses
         self.calls.append((offer.linkedin_id, score))
         if self._error_on_id == offer.linkedin_id:
             raise RuntimeError("fallo técnico del explicador")
