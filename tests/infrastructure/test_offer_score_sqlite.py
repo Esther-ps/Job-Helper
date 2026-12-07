@@ -22,6 +22,11 @@ from job_helper.domain.criteria import (
     SearchCriteria,
 )
 from job_helper.domain.job_offer import JobOffer, WorkModality
+from job_helper.domain.dimension_status import (
+    DimensionValueStatus,
+    OfferDimensionStatuses,
+    ScoringReliability,
+)
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
     ExplanationStatus,
@@ -151,6 +156,11 @@ def test_sqlite_round_trip_put_get_and_seen_ids(tmp_path: Path) -> None:
         explanation_fields=ExplanationFieldStatuses.uniform(
             ExplanationStatus.NOT_EVALUATED
         ),
+        dimension_statuses=OfferDimensionStatuses.uniform(
+            DimensionValueStatus.EVALUATED
+        ),
+        scoring_reliability=ScoringReliability.HIGH,
+        scoring_fingerprint="",
     )
     assert store.seen_ids() == frozenset({"job-round-trip"})
 

@@ -23,7 +23,7 @@ from job_helper.infrastructure.browser.chrome_session import ChromeSession
 def _fixture_profile(tmp_path: Path) -> Path:
     profile = tmp_path / "profile.md"
     profile.write_text(
-        "## Stack\n\n### Dominado\n\nPython\n\n## Experiencia\n\nmid remoto\n",
+        "## Stack\n\n### En aprendizaje\n\nPython\n\n## Experiencia\n\nmid remoto\n",
         encoding="utf-8",
     )
     return profile

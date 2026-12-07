@@ -68,7 +68,7 @@ def regression_criteria():
 
 @pytest.fixture
 def profile_text() -> str:
-    return """## Stack\n\n### Dominado\n\nPython\n\n## Experiencia\n\nmid remoto\n"""
+    return """## Stack\n\n### En aprendizaje\n\nPython\n\n## Experiencia\n\nmid remoto\n"""
 
 
 def test_excluded_offer_skipped_on_second_run_without_opening(

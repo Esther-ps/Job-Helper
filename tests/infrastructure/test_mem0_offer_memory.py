@@ -228,7 +228,14 @@ def test_scoring_persists_when_mem0_constructor_fails(
         ),
         rules=ScoringRules(missing_salary_does_not_penalize=True),
     )
-    profile_text = "Python mid remoto"
+    profile_text = """## Stack
+
+### En aprendizaje
+
+Python
+
+mid remoto
+"""
 
     result = score_offers(
         offers=(offer,),
