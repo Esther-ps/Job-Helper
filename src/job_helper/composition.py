@@ -8,6 +8,8 @@ from enum import StrEnum
 from pathlib import Path
 
 from job_helper.application.browser_session import BrowserSessionError
+from job_helper.application.cover_letter_generator import CoverLetterGenerator
+from job_helper.application.cover_letter_service import load_cover_letter_template
 from job_helper.application.daily_offer_selection import (
     RUN_RESULT_COMPLETED,
     RUN_RESULT_COMPLETED_EMPTY,
@@ -64,6 +66,7 @@ from job_helper.application.run_brake import (
 from job_helper.application.run_lock import RunLockError
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.offer_fit import OfferFit
+from job_helper.infrastructure.ai.groq_cover_letter import open_cover_letter_generator
 from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
 from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
 from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
@@ -100,6 +103,7 @@ NOTEBOOK_TEST_DATA_REL = Path("data/notebook-prueba")
 NOTEBOOK_TEST_FIXTURES_REL = Path("tests/fixtures/linkedin")
 NOTEBOOK_TEST_CRITERIA_REL = Path("tests/fixtures/criteria-backend-madrid.yaml")
 NOTEBOOK_TEST_PROFILE_REL = Path("profile.example.md")
+COVER_LETTER_TEMPLATE_REL = Path("templates/cover_letter.md")
 
 
 @dataclass(frozen=True, slots=True)
@@ -492,6 +496,30 @@ class JobHelperApp:
     def notebook_environment_html(self) -> str:
         return render_environment_html(self.inspect_notebook_environment())
 
+    def cover_letter_template_text(self) -> str:
+        path = self.project_root / COVER_LETTER_TEMPLATE_REL
+        return load_cover_letter_template(path)
+
+    def open_cover_letter_generator(self) -> CoverLetterGenerator | None:
+        return open_cover_letter_generator()
+
+    def list_cover_letter_offers(
+        self,
+        view: NotebookExecutionView,
+    ) -> tuple[OfferFit, ...]:
+        ordered: list[OfferFit] = []
+        seen: set[str] = set()
+        if view.result is not None:
+            for fit in view.result.offers:
+                if fit.offer.linkedin_id not in seen:
+                    seen.add(fit.offer.linkedin_id)
+                    ordered.append(fit)
+        for fit in view.historical_offers:
+            if fit.offer.linkedin_id not in seen:
+                seen.add(fit.offer.linkedin_id)
+                ordered.append(fit)
+        return tuple(ordered)
+
     def notebook_selection_html(self, view: NotebookExecutionView) -> str:
         if view.result is None:
             empty = DailySelectionResult(offers=(), empty_message="")
@@ -664,8 +692,8 @@ class JobHelperApp:
                 name="Groq (explicaciones)",
                 health=ComponentHealth.OPTIONAL_READY,
                 detail=(
-                    "Variables de Groq presentes; las explicaciones se intentarán "
-                    "en modo habitual."
+                    "Variables de Groq presentes; explicaciones de encaje y cartas "
+                    "de presentación bajo demanda en el notebook."
                 ),
             )
         else:

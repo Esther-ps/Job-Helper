@@ -22,6 +22,7 @@ El resultado de cada pasada es una lista corta, ordenada por encaje, con detalle
 | Selección diaria | `build_app().run_daily_selection()` orquesta bloqueo, recogida, puntuación y tope de **5** ofertas por encima de `fit_threshold`. |
 | Puntuación local | Entero 0–100 y seis dimensiones (`score_offer`); misma oferta y mismos datos → misma cifra. |
 | Explicaciones (opcional) | Groq solo redacta; no altera la puntuación. Estados en informe y SQLite: `(sin evaluar)`, `(descartada por validación)`, `(ninguno)` o texto válido. |
+| Cartas de presentación (opcional) | Bajo demanda en el notebook si Groq está configurado: carta en Markdown sin datos de contacto, editable, copiable y exportable a `data/cover-letters/` (o `data/notebook-prueba/cover-letters/` en modo prueba). No envía candidaturas ni cambia puntuaciones. |
 | Exclusiones y cupos | Las ofertas excluidas se registran en SQLite (sin abrir ficha) y se omiten en ejecuciones posteriores mientras no cambien las exclusiones en `criteria.yaml`. |
 | Concurrencia y recuperación | Un `run.lock` (bloqueo exclusivo de fichero) evita dos procesos sobre el mismo `data/`. La recuperación vive en SQLite; solo se sustituye cuando hay una selección nueva guardada con éxito. El JSON se regenera desde SQLite. `DailySelectionIncompleteError` conserva la selección calculada si falla el cierre. |
 | Fuentes de ofertas | **LinkedIn** (Chrome + Playwright) o **ficheros JSON** de prueba (sin red). |
@@ -116,7 +117,7 @@ Copy-Item criteria.example.yaml criteria.yaml
 
 `profile.md` y `criteria.yaml` están en `.gitignore`: no subas tus datos reales al repositorio.
 
-En `## Stack`, escribe **una competencia por viñeta** bajo `### Dominado` y `### En aprendizaje`. Si tienes varios ámbitos, mapéalos en la primera línea y declara el nivel en `## Experiencia` como `**Ámbito (nivel):**`. El encaje técnico pondera dominado y en aprendizaje por ámbito relevante para la oferta.
+En `## Stack`, escribe **una competencia por viñeta** bajo `### Dominado` y `### En aprendizaje`. Si tienes varios ámbitos, mapéalos en la primera línea y declara el nivel en `## Experiencia` como `**Ámbito (nivel):`**. El encaje técnico pondera dominado y en aprendizaje por ámbito relevante para la oferta.
 
 Comprobar que los criterios cargan:
 
@@ -156,6 +157,7 @@ En el navegador, abre `notebooks/daily_shortlist.ipynb`. Ejecuta las celdas en o
 | Reiniciar datos de prueba | Botón en el notebook: borra solo `data/notebook-prueba` sin tocar tus datos reales. |
 | Sesión LinkedIn | Botón **Iniciar o revisar sesión en LinkedIn**: abre Chrome con el perfil dedicado; inicio manual, sin automatizar el portal. Con `run-block` activo puedes revisar la sesión, pero la búsqueda automática sigue bloqueada. |
 | Chrome desde Jupyter | La selección habitual y Playwright se ejecutan en un hilo dedicado para no chocar con el kernel de Jupyter. |
+| Carta de presentación | Tras la selección, si Groq está configurado: genera, edita, copia y exporta una carta por oferta. **Regenerar** deja tu borrador intacto hasta que pulses **Usar nueva versión en el borrador**. La exportación pide confirmación si el fichero ya existe. |
 
 Las rutas se resuelven desde la raíz del repositorio aunque Jupyter arranque en otra carpeta.
 
