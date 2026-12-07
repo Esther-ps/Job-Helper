@@ -2,7 +2,9 @@
 
 Copyright (C) 2026 Esther Patiño — Licencia [GNU General Public License v3.0](LICENSE).
 
-**Job-Helper** es una herramienta personal que se ejecuta en tu PC con **Windows**. Te ayuda a **reducir el ruido** en la búsqueda de empleo: recoge ofertas según tus criterios, las **puntúa con reglas locales** (sin depender de un modelo para la cifra) y te presenta cada día una **selección de hasta cinco** que mejor encajan con tu perfil. Opcionalmente, **Groq** redacta una explicación breve, fortalezas y requisitos no cubiertos; **tú** decides a qué ofertas aplicar.
+**Job-Helper** es una herramienta personal que se ejecuta en tu PC con **Windows**. Te ayuda a **reducir el ruido** en la búsqueda de empleo: recoge ofertas según tus criterios, las **puntúa con reglas locales** (sin depender de un modelo para la cifra) y te presenta cada día una **selección de hasta cinco** que mejor encajan con tu perfil. Opcionalmente, **Groq** redacta una explicación breve, fortalezas y requisitos no cubiertos; en el **notebook** puedes generar **cartas de presentación bajo demanda** solo para las ofertas de esa selección. **Tú** decides a qué ofertas aplicar y qué enviar.
+
+No hay comando CLI empaquetado: el uso habitual es el notebook Jupyter o llamadas Python a `build_app()` (ver inicio rápido).
 
 ## Qué problema resuelve
 
@@ -47,7 +49,7 @@ Detalle de capas y módulos: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | **Pydantic** | Modelos de dominio y validación de `criteria.yaml`. |
 | **Playwright** | Conexión CDP a Chrome para el adaptador de LinkedIn. |
 | **SQLite** | Estado operativo: ids procesados, puntuaciones y motivos (sin descripción ni contacto). |
-| **Groq** (opcional) | API de chat para explicaciones de encaje. |
+| **Groq** (opcional) | API de chat para explicaciones de encaje y, bajo demanda en el notebook, cartas de presentación. |
 | **Mem0** + **FastEmbed** (opcional) | Memoria semántica auxiliar en local; embeddings sin clave de API. |
 | **Qdrant** en Docker (opcional) | Almacén vectorial que usa Mem0. |
 | **Jupyter Notebook** | Interfaz principal (`uv run jupyter notebook`); clásico, sin JupyterLab. |
@@ -94,7 +96,7 @@ Cada ejecución escribe en `data/runs.jsonl` un resultado: `completed`, `complet
 
 ### Requisitos opcionales
 
-- Cuenta y claves **Groq** (`GROQ_API_KEY`, `GROQ_MODEL`) — explicaciones
+- Cuenta y claves **Groq** (`GROQ_API_KEY`, `GROQ_MODEL`) — explicaciones y cartas en el notebook
 - **Docker** + servicio **Qdrant** — memoria Mem0 (`QDRANT_URL`)
 - Sin Groq y sin Mem0 la selección funciona si SQLite está operativo
 
@@ -134,7 +136,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 | Variable | Uso |
 | --- | --- |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Explicaciones Groq |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Explicaciones de encaje y generación de cartas (notebook) |
 | `QDRANT_URL` | URL del servidor Qdrant (por defecto `http://localhost:6333`) |
 
 Groq y Qdrant no son necesarios para la puntuación ni para la selección base. `mem0ai[nlp]` y el modelo `en-core-web-sm` (spaCy) evitan el aviso de lematización de Mem0; Mem0 es auxiliar y no bloquea la selección. Al inicio de cada pasada se rellenan snapshots vacíos desde recuperación, se re-puntúan filas con huella obsoleta y, al final, se generan explicaciones Groq pendientes usando la puntuación ya guardada (sin repetir LinkedIn). El notebook muestra la shortlist actual y, aparte, un **Historial** del snapshot de recuperación que no altera las métricas.
@@ -223,7 +225,7 @@ Si Mem0 no puede arrancar, la aplicación usa memoria nula y sigue con SQLite. D
 ## Privacidad, seguridad y límites de las fuentes
 
 - **Local:** perfil, criterios, SQLite, logs y sesión de Chrome permanecen en tu máquina (carpeta `data/` en gitignore).
-- **Externo:** solo **Groq** recibe perfil, criterios, campos de la oferta y la puntuación ya calculada, y únicamente si pides explicación. No se envían datos de contacto ni el contenido del almacén SQLite.
+- **Externo:** solo **Groq** recibe perfil, criterios y texto de la oferta cuando activas explicaciones o generas una carta en el notebook (más la puntuación ya calculada en el flujo de explicación). No se envían datos de contacto ni el contenido del almacén SQLite. Las cartas no se envían a portales; la titular copia o exporta en local.
 - **LinkedIn:** la automatización depende de tu sesión y de los términos del portal; el parser HTML **no está verificado** contra el sitio en producción (solo fixtures de prueba).
 - **Decisión humana:** la herramienta no envía candidaturas ni decide por terceros.
 
