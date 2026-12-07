@@ -22,6 +22,9 @@ from job_helper.application.notebook_safe_text import safe_notebook_message
 from job_helper.application.profile_for_cover_letter import (
     profile_for_cover_letter_prompt,
 )
+from job_helper.domain.cover_letter_prompt_sanitizer import (
+    cover_letter_output_has_forbidden_pii,
+)
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.offer_fit import ExplanationStatus, OfferFit
 from job_helper.domain.sensitive_text import strip_control_characters
@@ -118,6 +121,11 @@ def generate_cover_letter(
     if not valid:
         raise CoverLetterServiceError(
             f"La carta generada no pasó la validación: {reason}"
+        )
+    if cover_letter_output_has_forbidden_pii(outcome.markdown):
+        raise CoverLetterServiceError(
+            "La carta generada no pasó la validación: "
+            "incluye contacto o identificadores no permitidos."
         )
     grounded, ground_reason = validate_cover_letter_grounding(
         outcome.markdown,

@@ -157,7 +157,7 @@ En el navegador, abre `notebooks/daily_shortlist.ipynb`. Ejecuta las celdas en o
 | Reiniciar datos de prueba | Botón en el notebook: borra solo `data/notebook-prueba` sin tocar tus datos reales. |
 | Sesión LinkedIn | Botón **Iniciar o revisar sesión en LinkedIn**: abre Chrome con el perfil dedicado; inicio manual, sin automatizar el portal. Con `run-block` activo puedes revisar la sesión, pero la búsqueda automática sigue bloqueada. |
 | Chrome desde Jupyter | La selección habitual y Playwright se ejecutan en un hilo dedicado para no chocar con el kernel de Jupyter. |
-| Carta de presentación | Tras la selección, si Groq está configurado: genera, edita, copia y exporta una carta por oferta. **Regenerar** deja tu borrador intacto hasta que pulses **Usar nueva versión en el borrador**. La exportación pide confirmación si el fichero ya existe. |
+| Carta de presentación | Tras la selección, si Groq está configurado: genera, edita, copia y exporta una carta por oferta. Solo **español** o **inglés** según el texto de la oferta. **Regenerar** deja tu borrador intacto hasta que pulses **Usar nueva versión en el borrador**. La exportación pide confirmación si el fichero ya existe (también se reinicia si la exportación falla). En **Jupyter dentro de Docker** la copia automática al portapapeles no está disponible: selecciona el borrador y usa **Ctrl+C**. |
 
 Las rutas se resuelven desde la raíz del repositorio aunque Jupyter arranque en otra carpeta.
 

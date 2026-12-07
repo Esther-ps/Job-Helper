@@ -5,6 +5,12 @@ from __future__ import annotations
 import re
 
 from job_helper.application.cover_letter_generator import CoverLetterFitHints
+from job_helper.application.cover_letter_profile_evidence import (
+    certification_claims_grounded,
+    education_claims_grounded,
+    mastery_objects_not_in_profile,
+    years_claim_supported,
+)
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.profile_stack import parse_tech_stack_for_scoring
 from job_helper.domain.text_matching import normalize_text
@@ -26,6 +32,7 @@ _POSITIVE_NEAR_UNMET = re.compile(
     re.IGNORECASE,
 )
 _WINDOW = 80
+_UNMET_MIN_LEN = 8
 
 
 def validate_cover_letter_grounding(
@@ -35,6 +42,7 @@ def validate_cover_letter_grounding(
     offer: JobOffer,
     fit_hints: CoverLetterFitHints | None,
 ) -> tuple[bool, str]:
+    del offer
     normalized_letter = normalize_text(letter)
     if not normalized_letter:
         return False, "La carta está vacía."
@@ -55,14 +63,26 @@ def validate_cover_letter_grounding(
             False,
             "La carta afirma cubrir un requisito que el perfil no respalda.",
         )
-    if not _offer_requirement_not_invented(
-        letter,
-        profile_skills=mastered | learning,
-        offer=offer,
-    ):
+    invented = mastery_objects_not_in_profile(letter, profile_text=profile_text)
+    if invented:
         return (
             False,
             "La carta atribuye competencias sin respaldo en el perfil.",
+        )
+    if not years_claim_supported(letter, profile_text=profile_text):
+        return (
+            False,
+            "La carta menciona años de experiencia no respaldados por el perfil.",
+        )
+    if not certification_claims_grounded(letter, profile_text=profile_text):
+        return (
+            False,
+            "La carta menciona certificaciones no respaldadas por el perfil.",
+        )
+    if not education_claims_grounded(letter, profile_text=profile_text):
+        return (
+            False,
+            "La carta menciona formación no respaldada por el perfil.",
         )
     return True, ""
 
@@ -102,7 +122,7 @@ def _unmet_not_claimed_as_met(
     letter_lower = letter.lower()
     for phrase in fit_hints.unmet_requirements:
         norm = normalize_text(phrase)
-        if len(norm) < 4:
+        if len(norm) < _UNMET_MIN_LEN:
             continue
         needle = norm.lower()
         start_at = 0
@@ -115,30 +135,4 @@ def _unmet_not_claimed_as_met(
             if _POSITIVE_NEAR_UNMET.search(letter[start:end]):
                 return False
             start_at = index + len(needle)
-    return True
-
-
-def _offer_requirement_not_invented(
-    letter: str,
-    *,
-    profile_skills: set[str],
-    offer: JobOffer,
-) -> bool:
-    offer_words = {
-        word
-        for word in re.findall(r"[a-z0-9+#]{4,}", normalize_text(offer.description))
-        if word not in profile_skills
-    }
-    letter_lower = letter.lower()
-    for word in offer_words:
-        start_at = 0
-        while True:
-            index = letter_lower.find(word, start_at)
-            if index < 0:
-                break
-            start = max(0, index - _WINDOW)
-            end = min(len(letter), index + len(word) + _WINDOW)
-            if _MASTERY_CLAIM.search(letter[start:end]):
-                return False
-            start_at = index + len(word)
     return True

@@ -76,6 +76,65 @@ def test_grounding_accepts_learning_qualifier() -> None:
     assert ok, reason
 
 
+def test_grounding_accepts_common_offer_wording() -> None:
+    letter = """**Asunto: Candidatura**
+
+Estimado equipo:
+
+Me interesa esta oferta remota en Madrid. Tengo experiencia en Python
+y valoro el trabajo en equipo y la comunicación con stakeholders.
+
+Atentamente.
+"""
+    ok, reason = validate_cover_letter_grounding(
+        letter,
+        profile_text=_PROFILE,
+        offer=_offer(description="Remote role, teamwork, Python, Madrid office."),
+        fit_hints=None,
+    )
+    assert ok, reason
+
+
+_NURSE_PROFILE = """## Experiencia
+
+Enfermera en urgencias, 8 años en hospital público.
+
+## Formación
+
+Grado en Enfermería.
+
+## Competencias
+
+- RCP avanzada
+"""
+
+
+def test_grounding_accepts_realistic_nursing_letter() -> None:
+    letter = """**Asunto: Candidatura para enfermera de urgencias**
+
+Estimado equipo de selección:
+
+Soy enfermera con 8 años de experiencia en urgencias y formación
+con un grado en Enfermería. Domino RCP avanzada y la atención a pacientes críticos.
+
+Atentamente.
+"""
+    ok, reason = validate_cover_letter_grounding(
+        letter,
+        profile_text=_NURSE_PROFILE,
+        offer=_offer(
+            title="Enfermera urgencias",
+            description=(
+                "Grado en Enfermería, experiencia en urgencias "
+                "y equipo multidisciplinar."
+            ),
+            sector="salud",
+        ),
+        fit_hints=None,
+    )
+    assert ok, reason
+
+
 def test_grounding_rejects_unmet_claimed_as_met() -> None:
     letter = """**Asunto: Candidatura**
 

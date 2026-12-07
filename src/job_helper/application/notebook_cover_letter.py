@@ -23,7 +23,10 @@ from job_helper.application.cover_letter_service import (
     CoverLetterRequest,
     generate_cover_letter,
 )
-from job_helper.application.notebook_clipboard import copy_text_to_system_clipboard
+from job_helper.application.notebook_clipboard import (
+    copy_text_to_system_clipboard,
+    system_clipboard_available,
+)
 from job_helper.application.notebook_cover_letter_session import CoverLetterSessionStore
 from job_helper.application.notebook_safe_text import safe_notebook_html_paragraph
 from job_helper.domain.offer_fit import OfferFit
@@ -210,11 +213,14 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
             _set_status("No hay texto en el borrador para copiar.", error=True)
             return
         if not copy_text_to_system_clipboard(text):
-            _set_status(
-                "No se pudo copiar al portapapeles. Selecciona el texto y "
-                "usa Ctrl+C manualmente.",
-                error=True,
+            hint = (
+                "La copia automática no está disponible en este entorno (p. ej. "
+                "Jupyter en Docker). Selecciona el borrador y usa Ctrl+C."
+                if not system_clipboard_available()
+                else "No se pudo copiar al portapapeles. Selecciona el texto y "
+                "usa Ctrl+C manualmente."
             )
+            _set_status(hint, error=True)
             return
         _set_status("Borrador copiado al portapapeles.")
 
@@ -227,6 +233,7 @@ def display_cover_letter_workspace(app: _CoverLetterAppPort, view) -> None:
                 allow_overwrite=overwrite.value,
             )
         except CoverLetterServiceError as exc:
+            overwrite.value = False
             _set_status(exc.message, error=True)
             return
         _set_status(f"Carta exportada a {path}.")
