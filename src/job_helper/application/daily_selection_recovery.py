@@ -13,8 +13,11 @@ from job_helper.application.recovery_snapshot import (
     RecoverySelectionSnapshot,
 )
 from job_helper.domain.criteria import Criteria
+from job_helper.domain.dimension_status import (
+    DimensionValueStatus,
+    OfferDimensionStatuses,
+)
 from job_helper.domain.job_offer import JobOffer, WorkModality
-from job_helper.domain.dimension_status import DimensionValueStatus, OfferDimensionStatuses
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
     OfferFit,

@@ -9,6 +9,7 @@ from job_helper.application.fit_explanation_sanitizer import sanitize_fit_explan
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
 from job_helper.domain.criteria import Criteria
+from job_helper.domain.criteria_fingerprint import scoring_criteria_fingerprint
 from job_helper.domain.job_offer import JobOffer
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
@@ -18,7 +19,6 @@ from job_helper.domain.offer_fit import (
     filter_by_fit_threshold,
     sort_by_score_desc,
 )
-from job_helper.domain.criteria_fingerprint import scoring_criteria_fingerprint
 from job_helper.domain.offer_scoring import score_offer
 from job_helper.domain.sensitive_text import redact_contact_text
 from job_helper.shared.errors import DomainError

@@ -7,7 +7,6 @@ from enum import StrEnum
 from pydantic import Field
 
 from job_helper.domain.dimension_status import (
-    DimensionValueStatus,
     OfferDimensionStatuses,
     ScoringReliability,
 )

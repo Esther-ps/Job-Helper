@@ -17,4 +17,6 @@ def test_infer_remote_from_teletrabajo_in_title() -> None:
 
 
 def test_unknown_without_explicit_markers() -> None:
-    assert infer_work_modality_from_text("Backend developer", "") is WorkModality.UNKNOWN
+    assert (
+        infer_work_modality_from_text("Backend developer", "") is WorkModality.UNKNOWN
+    )

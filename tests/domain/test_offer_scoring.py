@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from job_helper.domain.criteria import Criteria, Preferences, ScoringRules
-from job_helper.domain.job_offer import JobOffer, WorkModality
 from job_helper.domain.dimension_status import DimensionValueStatus
+from job_helper.domain.job_offer import JobOffer, WorkModality
 from job_helper.domain.offer_scoring import (
     dimension_company_size,
     dimension_company_trust,
@@ -114,7 +114,9 @@ def test_dimension_modality_unknown_uses_configured_default(
     assert modality_loc.status is DimensionValueStatus.UNKNOWN
 
 
-def test_dimension_seniority_empty_uses_unknown_score(example_criteria: Criteria) -> None:
+def test_dimension_seniority_empty_uses_unknown_score(
+    example_criteria: Criteria,
+) -> None:
     offer = _offer("no-seniority", seniority="")
     seniority = dimension_seniority(
         offer,

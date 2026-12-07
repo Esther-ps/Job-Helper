@@ -23,12 +23,12 @@ from job_helper.application.selection_diagnostics import (
     SelectionDiagnostics,
     outcome_headline,
 )
-from job_helper.domain.job_detail_discard import discard_reason_label
 from job_helper.domain.dimension_status import (
     DimensionValueStatus,
     OfferDimensionStatuses,
     ScoringReliability,
 )
+from job_helper.domain.job_detail_discard import discard_reason_label
 from job_helper.domain.job_offer import WorkModality
 from job_helper.domain.offer_fit import (
     ExplanationStatus,
@@ -417,7 +417,8 @@ def _render_scoring_reliability(reliability: ScoringReliability) -> str:
     if reliability is ScoringReliability.LEGACY:
         return (
             "<div class='jh-alert'>Puntuación guardada con la rúbrica anterior. "
-            "Ejecuta de nuevo la selección para recalcular con las reglas actuales.</div>"
+            "Ejecuta de nuevo la selección para recalcular con las reglas "
+            "actuales.</div>"
         )
     return (
         "<div class='jh-alert'>La puntuación depende de muchos datos no disponibles "
@@ -443,7 +444,11 @@ def _render_dimensions(
         status = getattr(statuses, field)
         width = max(0, min(100, value))
         tag = _dimension_status_label(status)
-        dim_class = "jh-dim jh-dim-unknown" if status is not DimensionValueStatus.EVALUATED else "jh-dim"
+        dim_class = (
+            "jh-dim jh-dim-unknown"
+            if status is not DimensionValueStatus.EVALUATED
+            else "jh-dim"
+        )
         tag_html = (
             f"<span class='jh-dim-tag'>{html.escape(tag.strip())}</span>" if tag else ""
         )

@@ -10,11 +10,11 @@ from job_helper.application.recovery_snapshot import (
     RecoveryKeep,
     RecoverySelectionSnapshot,
 )
-from job_helper.domain.model import DomainModel
 from job_helper.domain.dimension_status import (
     OfferDimensionStatuses,
     ScoringReliability,
 )
+from job_helper.domain.model import DomainModel
 from job_helper.domain.offer_fit import (
     ExplanationFieldStatuses,
     ExplanationStatus,
@@ -70,4 +70,6 @@ class OfferScoreStore(Protocol):
 
     def seen_ids(self) -> frozenset[str]: ...
 
-    def scored_ids_for_fingerprint(self, scoring_fingerprint: str) -> frozenset[str]: ...
+    def scored_ids_for_fingerprint(
+        self, scoring_fingerprint: str
+    ) -> frozenset[str]: ...

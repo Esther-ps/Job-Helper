@@ -53,7 +53,8 @@ def assess_scoring_reliability(
     statuses: OfferDimensionStatuses,
 ) -> ScoringReliability:
     if any(
-        status is DimensionValueStatus.LEGACY for status in statuses.model_dump().values()
+        status is DimensionValueStatus.LEGACY
+        for status in statuses.model_dump().values()
     ):
         return ScoringReliability.LEGACY
     unknown_count = sum(

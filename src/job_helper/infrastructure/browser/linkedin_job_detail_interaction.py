@@ -163,6 +163,8 @@ _SHOW_MORE_LABELS = (
 )
 
 _PER_SELECTOR_WAIT_MS = 4_000
+
+
 def scroll_job_detail_into_view(page: Any) -> None:
     evaluate = getattr(page, "evaluate", None)
     if not callable(evaluate):

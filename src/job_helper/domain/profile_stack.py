@@ -29,7 +29,7 @@ class StackTechnologies:
 
 
 def parse_tech_stack_for_scoring(profile_text: str) -> StackTechnologies:
-    """Stack de desarrollo para encaje técnico (solo «En aprendizaje», frases acotadas)."""
+    """Stack de desarrollo para encaje técnico (subsección En aprendizaje)."""
     stack_body = _major_section_body(profile_text, "Stack")
     if stack_body is None:
         return StackTechnologies(mastered=(), learning=())
@@ -111,11 +111,9 @@ def _strip_markdown_bullet(value: str) -> str:
 
 
 def _body_for_phrase_split(body: str) -> str:
-    """Si hay viñetas, solo esas líneas cuentan (ignora títulos de categoría sueltos)."""
+    """Con viñetas, solo esas líneas (sin títulos de categoría sueltos)."""
     lines = body.splitlines()
-    bullet_lines = [
-        line for line in lines if _BULLET_PREFIX.match(line.strip())
-    ]
+    bullet_lines = [line for line in lines if _BULLET_PREFIX.match(line.strip())]
     if bullet_lines:
         return "\n".join(bullet_lines)
     return body
