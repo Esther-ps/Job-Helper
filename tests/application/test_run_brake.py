@@ -12,6 +12,7 @@ from job_helper.application.run_brake import (
     RunBrake,
     RunPersistenceError,
     build_run_brake,
+    ensure_run_not_blocked,
 )
 from job_helper.application.run_log_writer import PageVisit, RunLogEntry
 from job_helper.domain.criteria import ExecutionLimits
@@ -105,6 +106,21 @@ def test_observe_frena_escribe_el_bloqueo_y_deja_log() -> None:
         )
     ]
     assert clock.calls == 3
+
+
+def test_ensure_run_not_blocked_matches_start_guard() -> None:
+    blocker = FakeRunBlocker(blocked=True)
+    with pytest.raises(RunBlockedError):
+        ensure_run_not_blocked(blocker)
+
+
+def test_record_preparation_failure_writes_failed_log() -> None:
+    writer = FakeRunLogWriter()
+    brake = build_run_brake(FakeRunBlocker(), writer, clock=lambda: _STARTED_AT)
+    brake.record_preparation_failure(limits=_limits())
+    assert len(writer.entries) == 1
+    assert writer.entries[0].result == "failed"
+    assert writer.entries[0].max_searches == _limits().max_searches
 
 
 def test_start_rechaza_la_ejecucion_con_bloqueo_presente() -> None:

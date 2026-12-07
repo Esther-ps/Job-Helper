@@ -80,6 +80,28 @@ def test_write_solo_escribe_las_claves_del_contrato(tmp_path: Path) -> None:
     assert list(payload["pages"][0]) == ["url", "visited_at"]
 
 
+def test_write_includes_run_id_when_provided(tmp_path: Path) -> None:
+    path = tmp_path / "data" / "runs.jsonl"
+    writer = JsonRunLog(path)
+
+    writer.write(
+        RunLogEntry(
+            started_at=_STARTED_AT,
+            finished_at=_FINISHED_AT,
+            pages=(),
+            max_searches=0,
+            max_offers_opened=0,
+            max_profiles_visited=0,
+            signal=None,
+            result="completed_empty",
+            run_id="notebook-run-1",
+        )
+    )
+
+    payload = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    assert payload["run_id"] == "notebook-run-1"
+
+
 def test_write_anade_una_linea_por_ejecucion(tmp_path: Path) -> None:
     path = tmp_path / "data" / "runs.jsonl"
     writer = JsonRunLog(path)

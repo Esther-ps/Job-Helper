@@ -7,8 +7,8 @@ searches:
     locations: ["Madrid"]
     # Modalidades aceptadas en esta búsqueda (varias permitidas)
     modalities: [remote, hybrid]
-    # Antigüedad máxima de la publicación (24 h en LinkedIn)
-    posted_within: "f_TPR=r86400"
+    # Antigüedad máxima de la publicación (última semana en LinkedIn)
+    posted_within: "f_TPR=r604800"
 # Límites por ejecución del flujo diario
 limits:
   # Número máximo de búsquedas en una ejecución
