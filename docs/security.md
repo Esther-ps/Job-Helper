@@ -41,7 +41,7 @@ Fuente: docs/CONSTITUTION.md; README.md
 | T-04 | Commit accidental de datos reales | Perfil, `cv.md` y foto | `.gitignore` y revisión pre-commit |
 | T-05 | Robo de sesión de navegador | Chrome | Uso solo en máquina personal; sin compartir perfil de usuario |
 | T-06 | Persistencia involuntaria de contacto de la ficha | Ofertas | El contacto visible en la ficha solo vive en memoria del proceso; no se escribe en `runs.jsonl`, en ficheros versionados ni se envía a modelos |
-| T-07 | Envío de perfil, oferta y cuerpo de CV a Groq | Perfil, ofertas y `cv.md` | Groq único destino de IA; payloads distintos (`groq_fit_model`, `groq_cover_letter`, `groq_adapted_cv`) con redacción heurística de contacto/PII, sin garantía de anonimización absoluta; el adaptador de CV omite contacto y foto; SQLite guarda snapshots con descripción; salidas en `data/offers/`; `GROQ_API_KEY` en `.env` ignorado |
+| T-07 | Envío de perfil, oferta y cuerpo de CV a Groq | Perfil, ofertas y `cv.md` | Groq único destino de IA; payloads distintos (`groq_fit_model`, `groq_cover_letter`, `groq_adapted_cv`) con redacción heurística de contacto/PII, sin garantía de anonimización absoluta; el adaptador de CV envía solo el cuerpo saneado sin nombre, contacto ni foto (`cv_model_body` / `cv_section_outline`); nombre, contacto y foto se fusionan en local; mensajes de error Groq sin claves; SQLite guarda snapshots con descripción; salidas en `data/offers/`; `GROQ_API_KEY` en `.env` ignorado |
 
 Fuente: docs/ARCHITECTURE.md; docs/dpia.md; .gitignore; `.env.example`
 

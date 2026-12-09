@@ -28,6 +28,7 @@ from job_helper.application.cover_letter_generator import (
     CoverLetterInsufficientInfo,
     CoverLetterText,
 )
+from job_helper.application.cover_letter_language import cover_letter_output_language
 from job_helper.application.cover_letter_service import (
     CoverLetterRequest,
     generate_cover_letter,
@@ -40,6 +41,7 @@ from job_helper.application.offer_document_export import (
     export_offer_markdown,
     export_offer_pdf,
     migrate_flat_cover_letter_if_present,
+    remove_offer_file_if_present,
 )
 from job_helper.domain.adapted_cv import AdaptedCv
 from job_helper.domain.criteria import Criteria
@@ -115,6 +117,10 @@ def _generate_for_offer(
     cv_photo_path: Path | None,
 ) -> DocumentWriteResult:
     offer_id = fit.offer.linkedin_id
+    output_language = cover_letter_output_language(
+        fit.offer,
+        accepted_languages=criteria.accepted_languages,
+    )
     cl_path: Path | None = None
     cl_error: str | None = None
     cl_insufficient: str | None = None
@@ -209,6 +215,7 @@ def _generate_for_offer(
                             pdf_bytes = cv_pdf_renderer.render(
                                 cv_outcome,
                                 photo_path=cv_photo_path,
+                                output_language=output_language,
                             )
                             export_offer_pdf(
                                 pdf_target,
@@ -217,8 +224,10 @@ def _generate_for_offer(
                             )
                         except CoverLetterServiceError as exc:
                             cv_pdf_error = exc.message
+                            remove_offer_file_if_present(pdf_target)
                         except Exception:
                             cv_pdf_error = "No se pudo generar el PDF del currículum."
+                            remove_offer_file_if_present(pdf_target)
                         else:
                             cv_pdf_path = pdf_target
 

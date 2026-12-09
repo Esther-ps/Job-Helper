@@ -11,6 +11,7 @@ from job_helper.application.adapted_cv_generator import (
     AdaptedCvInsufficientInfo,
     AdaptedCvText,
 )
+from job_helper.application.adapted_cv_grounding import validate_adapted_cv_content
 from job_helper.application.cover_letter_language import cover_letter_output_language
 from job_helper.application.cover_letter_service import build_fit_hints
 from job_helper.application.generated_document_checks import validate_generated_cv_body
@@ -74,11 +75,14 @@ def generate_adapted_cv(
             criteria=request.criteria,
             profile_for_prompt=profile_for_prompt,
             cv_body_for_prompt=parsed.body_for_prompt,
-            section_outline=parsed.body_markdown[:8_000],
+            section_outline=parsed.outline_for_prompt,
             fit_hints=build_fit_hints(request.fit),
             output_language=output_language,
         )
     except ValueError as exc:
+        message = str(exc).strip()
+        if message and ("Groq" in message or "proveedor" in message.lower()):
+            raise AdaptedCvServiceError(message) from exc
         raise AdaptedCvServiceError(
             "El proveedor no devolvió un currículum válido. Inténtalo de nuevo."
         ) from exc
@@ -89,6 +93,16 @@ def generate_adapted_cv(
     if not isinstance(outcome, AdaptedCvText):
         msg = "Respuesta inesperada del generador de currículum."
         raise AdaptedCvServiceError(msg)
+    structured_ok, structured_reason = validate_adapted_cv_content(
+        outcome.content,
+        cv_model_text=request.cv_model_text,
+        profile_text=request.profile_text,
+        candidate_full_name=parsed.identity.full_name,
+    )
+    if not structured_ok:
+        raise AdaptedCvServiceError(
+            f"El currículum generado no pasó la validación: {structured_reason}"
+        )
     body_markdown = _content_body_markdown(outcome.content)
     valid, reason = validate_generated_cv_body(
         body_markdown,

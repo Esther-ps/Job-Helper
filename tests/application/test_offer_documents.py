@@ -230,12 +230,16 @@ def test_writes_markdown_under_data_offers_id(tmp_path: Path) -> None:
 
 
 class _FailingCvPdfRenderer:
-    def render(self, cv, *, photo_path=None) -> bytes:
+    def render(self, cv, *, photo_path=None, output_language: str) -> bytes:
+        del output_language
         raise RuntimeError("fallo simulado pdf")
 
 
 def test_pdf_failure_keeps_cv_markdown(tmp_path: Path) -> None:
     data_dir = tmp_path
+    pdf_path = default_cv_pdf_path(data_dir, "job-pdf")
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf_path.write_bytes(b"%PDF-stale")
     results = generate_offer_documents(
         (_fit("job-pdf", 80),),
         fit_threshold=70,

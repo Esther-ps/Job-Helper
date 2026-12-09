@@ -15,4 +15,5 @@ class CvPdfRenderer(Protocol):
         cv: AdaptedCv,
         *,
         photo_path: Path | None,
+        output_language: str,
     ) -> bytes: ...

@@ -26,6 +26,7 @@ from job_helper.domain.cover_letter_prompt_sanitizer import (
 )
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer
+from job_helper.infrastructure.ai.groq_api_errors import groq_safe_user_message
 
 _RESPONSE_SCHEMA: dict[str, Any] = {
     "name": "adapted_cv_response",
@@ -153,18 +154,21 @@ class GroqAdaptedCvGenerator:
         )
         assert_prompt_payload_has_no_forbidden_pii(payload)
         user_content = json.dumps(payload, ensure_ascii=False, indent=2)
-        completion = self._client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": _system_prompt()},
-                {"role": "user", "content": user_content},
-            ],
-            model=self._model,
-            response_format={
-                "type": "json_schema",
-                "json_schema": _RESPONSE_SCHEMA,
-            },
-            temperature=0,
-        )
+        try:
+            completion = self._client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": _system_prompt()},
+                    {"role": "user", "content": user_content},
+                ],
+                model=self._model,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": _RESPONSE_SCHEMA,
+                },
+                temperature=0,
+            )
+        except Exception as exc:
+            raise ValueError(groq_safe_user_message(exc)) from exc
         raw_content = completion.choices[0].message.content
         if not raw_content:
             msg = "El modelo no devolvió contenido."

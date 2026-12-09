@@ -79,7 +79,11 @@ def _sample_cv() -> AdaptedCv:
 
 
 def test_pdf_has_text_and_heading_color() -> None:
-    pdf = ReportLabCvPdfRenderer().render(_sample_cv(), photo_path=None)
+    pdf = ReportLabCvPdfRenderer().render(
+        _sample_cv(),
+        photo_path=None,
+        output_language="español",
+    )
 
     assert pdf.startswith(b"%PDF-")
     operators = _pdf_page_operators(pdf)
@@ -97,3 +101,15 @@ def test_pdf_has_text_and_heading_color() -> None:
         assert fragment in operators
 
     assert _EXPECTED_HEADING_RG in operators
+
+
+def test_pdf_english_section_headings() -> None:
+    pdf = ReportLabCvPdfRenderer().render(
+        _sample_cv(),
+        photo_path=None,
+        output_language="inglés",
+    )
+    operators = _pdf_page_operators(pdf)
+    assert "Profile" in operators
+    assert "Experience" in operators
+    assert "Perfil" not in operators

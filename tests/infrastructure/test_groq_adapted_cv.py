@@ -139,3 +139,27 @@ def test_payload_omits_phone_and_email() -> None:
     assert "secret.test" not in user_message
     assert "600 111" not in user_message
     assert "cv_model_body" in user_message
+    assert "Ada" not in user_message
+    assert "cv_section_outline" in user_message
+    assert "Martin" not in user_message and "Martín" not in user_message
+
+
+def test_groq_api_error_surfaces_safe_message() -> None:
+    class APIConnectionError(Exception):
+        pass
+
+    client = MagicMock()
+    client.chat.completions.create.side_effect = APIConnectionError("refused")
+    generator = GroqAdaptedCvGenerator(api_key="k", model="m", client=client)
+    import pytest
+
+    with pytest.raises(ValueError, match="conectar"):
+        generator.generate(
+            _offer(),
+            criteria=_criteria(),
+            profile_for_prompt="## Stack\n\n- Python\n",
+            cv_body_for_prompt=_CV_BODY,
+            section_outline="## Perfil\n## Experiencia",
+            fit_hints=None,
+            output_language="español",
+        )

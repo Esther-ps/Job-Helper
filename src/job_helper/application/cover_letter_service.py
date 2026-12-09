@@ -104,6 +104,9 @@ def generate_cover_letter(
             output_language=output_language,
         )
     except ValueError as exc:
+        message = str(exc).strip()
+        if message and ("Groq" in message or "proveedor" in message.lower()):
+            raise CoverLetterServiceError(message) from exc
         raise CoverLetterServiceError(
             "El proveedor no devolvió una carta válida. Inténtalo de nuevo."
         ) from exc

@@ -41,6 +41,7 @@ class ParsedCvModel:
     identity: CvModelIdentity
     body_markdown: str
     body_for_prompt: str
+    outline_for_prompt: str
 
 
 @dataclass(frozen=True, slots=True)

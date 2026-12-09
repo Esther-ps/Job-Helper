@@ -22,6 +22,30 @@ from job_helper.domain.adapted_cv import AdaptedCv
 
 HEADING_COLOR = (0x1B / 255, 0x4F / 255, 0x72 / 255)
 
+_SECTION_LABELS: dict[str, dict[str, str]] = {
+    "español": {
+        "profile": "Perfil",
+        "experience": "Experiencia",
+        "skills": "Aptitudes",
+        "education": "Formación",
+        "languages": "Idiomas",
+    },
+    "inglés": {
+        "profile": "Profile",
+        "experience": "Experience",
+        "skills": "Skills",
+        "education": "Education",
+        "languages": "Languages",
+    },
+}
+
+
+def _labels_for_language(output_language: str) -> dict[str, str]:
+    key = output_language.strip().lower()
+    if key.startswith("ingl"):
+        return _SECTION_LABELS["inglés"]
+    return _SECTION_LABELS["español"]
+
 
 def _escape_paragraph_text(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -46,7 +70,9 @@ class ReportLabCvPdfRenderer:
         cv: AdaptedCv,
         *,
         photo_path: Path | None,
+        output_language: str,
     ) -> bytes:
+        labels = _labels_for_language(output_language)
         buffer = BytesIO()
         doc = SimpleDocTemplate(
             buffer,
@@ -133,14 +159,16 @@ class ReportLabCvPdfRenderer:
                 pass
 
         if cv.content.profile_bullets:
-            story.append(Paragraph(_escape_paragraph_text("Perfil"), heading_style))
+            story.append(
+                Paragraph(_escape_paragraph_text(labels["profile"]), heading_style),
+            )
             story.extend(
                 _bullet_flowables(cv.content.profile_bullets, body_style),
             )
 
         if cv.content.experience:
             story.append(
-                Paragraph(_escape_paragraph_text("Experiencia"), heading_style),
+                Paragraph(_escape_paragraph_text(labels["experience"]), heading_style),
             )
             for entry in cv.content.experience:
                 heading = _experience_heading(
@@ -155,7 +183,9 @@ class ReportLabCvPdfRenderer:
                 story.extend(_bullet_flowables(entry.highlights, body_style))
 
         if cv.content.skill_groups:
-            story.append(Paragraph(_escape_paragraph_text("Aptitudes"), heading_style))
+            story.append(
+                Paragraph(_escape_paragraph_text(labels["skills"]), heading_style),
+            )
             for group in cv.content.skill_groups:
                 category = group.category.strip()
                 if category:
@@ -166,12 +196,14 @@ class ReportLabCvPdfRenderer:
 
         if cv.content.education:
             story.append(
-                Paragraph(_escape_paragraph_text("Formación"), heading_style),
+                Paragraph(_escape_paragraph_text(labels["education"]), heading_style),
             )
             story.extend(_bullet_flowables(cv.content.education, body_style))
 
         if cv.content.languages:
-            story.append(Paragraph(_escape_paragraph_text("Idiomas"), heading_style))
+            story.append(
+                Paragraph(_escape_paragraph_text(labels["languages"]), heading_style),
+            )
             story.extend(_bullet_flowables(cv.content.languages, body_style))
 
         doc.build(story)

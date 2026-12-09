@@ -36,6 +36,14 @@ def legacy_flat_cover_letter_path(data_dir: Path, linkedin_id: str) -> Path:
     return data_dir / "cover-letters" / f"{safe_offer_id(linkedin_id)}.md"
 
 
+def remove_offer_file_if_present(path: Path) -> None:
+    try:
+        if path.is_file():
+            path.unlink()
+    except OSError:
+        return
+
+
 def migrate_flat_cover_letter_if_present(
     data_dir: Path,
     linkedin_id: str,
@@ -48,9 +56,11 @@ def migrate_flat_cover_letter_if_present(
     if target.is_file():
         return target
     try:
-        export_offer_markdown(
-            target, legacy.read_text(encoding="utf-8"), allow_overwrite=False
-        )
+        legacy_text = legacy.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    try:
+        export_offer_markdown(target, legacy_text, allow_overwrite=False)
     except CoverLetterServiceError:
         return None
     return target
