@@ -7,7 +7,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from job_helper.application.adapted_cv_generator import AdaptedCvGenerator
+from job_helper.application.adapted_cv_service import (
+    resolve_cv_photo_path,
+    resolve_cv_photo_reference,
+)
 from job_helper.application.browser_session import BrowserSessionError
+from job_helper.application.cover_letter_generator import CoverLetterGenerator
+from job_helper.application.cover_letter_service import load_cover_letter_template
+from job_helper.application.cv_pdf_renderer import CvPdfRenderer
 from job_helper.application.daily_offer_selection import (
     RUN_RESULT_COMPLETED,
     RUN_RESULT_COMPLETED_EMPTY,
@@ -51,6 +59,10 @@ from job_helper.application.notebook_sandbox import (
     notebook_test_data_dir,
     validate_notebook_sandbox_target,
 )
+from job_helper.application.offer_documents import (
+    DocumentWriteResult,
+    generate_offer_documents,
+)
 from job_helper.application.offer_memory import OfferMemory
 from job_helper.application.offer_score_store import OfferScoreStore
 from job_helper.application.project_root import find_project_root, resolve_project_path
@@ -64,6 +76,8 @@ from job_helper.application.run_brake import (
 from job_helper.application.run_lock import RunLockError
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.offer_fit import OfferFit
+from job_helper.infrastructure.ai.groq_adapted_cv import open_adapted_cv_generator
+from job_helper.infrastructure.ai.groq_cover_letter import open_cover_letter_generator
 from job_helper.infrastructure.ai.groq_fit_model import open_fit_explainer
 from job_helper.infrastructure.ai.mem0_offer_memory import open_offer_memory
 from job_helper.infrastructure.ai.null_offer_memory import NullOfferMemory
@@ -75,9 +89,11 @@ from job_helper.infrastructure.browser.linkedin_offer_source import (
     build_linkedin_offer_source,
 )
 from job_helper.infrastructure.storage.criteria import load_criteria
+from job_helper.infrastructure.storage.cv_model import load_cv_model
 from job_helper.infrastructure.storage.file_offer_source import build_file_offer_source
 from job_helper.infrastructure.storage.offer_score_sqlite import SqliteOfferScoreStore
 from job_helper.infrastructure.storage.profile import load_profile
+from job_helper.infrastructure.storage.reportlab_cv_pdf import ReportLabCvPdfRenderer
 from job_helper.infrastructure.storage.run_block import FileRunBlocker
 from job_helper.infrastructure.storage.run_lock import FileRunLock
 from job_helper.infrastructure.storage.run_log import JsonRunLog
@@ -100,6 +116,9 @@ NOTEBOOK_TEST_DATA_REL = Path("data/notebook-prueba")
 NOTEBOOK_TEST_FIXTURES_REL = Path("tests/fixtures/linkedin")
 NOTEBOOK_TEST_CRITERIA_REL = Path("tests/fixtures/criteria-backend-madrid.yaml")
 NOTEBOOK_TEST_PROFILE_REL = Path("profile.example.md")
+COVER_LETTER_TEMPLATE_REL = Path("templates/cover_letter.md")
+CV_EXAMPLE_REL = Path("cv.example.md")
+CV_REL = Path("cv.md")
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +144,7 @@ class JobHelperApp:
     data_dir: Path
     offer_source_mode: OfferSourceMode
     fixtures_root: Path | None = None
+    prueba_groq_enabled: bool = False
 
     def load_criteria(self) -> Criteria:
         return load_criteria(self.criteria_path)
@@ -307,14 +327,16 @@ class JobHelperApp:
         brake: RunBrake,
         recovery_path: Path,
     ) -> DailySelectionResult:
-        """Modo fichero: sin red; Groq y Mem0 desactivados explícitamente."""
+        """Modo fichero: sin red; Mem0 nulo; Groq solo si ``prueba_groq_enabled``."""
         root = self.fixtures_root or resolve_project_path(
             NOTEBOOK_TEST_FIXTURES_REL,
             project_root=self.project_root,
         )
         source = build_file_offer_source(root)
         offer_memory: OfferMemory = NullOfferMemory()
-        fit_explainer: FitExplainer | None = None
+        fit_explainer: FitExplainer | None = (
+            open_fit_explainer() if self._groq_allowed_for_run() else None
+        )
         return run_daily_offer_selection(
             criteria=criteria,
             profile_text=profile_text,
@@ -492,6 +514,115 @@ class JobHelperApp:
     def notebook_environment_html(self) -> str:
         return render_environment_html(self.inspect_notebook_environment())
 
+    def cover_letter_template_text(self) -> str:
+        path = self.project_root / COVER_LETTER_TEMPLATE_REL
+        return load_cover_letter_template(path)
+
+    def open_cover_letter_generator(self) -> CoverLetterGenerator | None:
+        if not self._groq_allowed_for_run() or not self._groq_env_configured():
+            return None
+        return open_cover_letter_generator()
+
+    def open_adapted_cv_generator(self) -> AdaptedCvGenerator | None:
+        if not self._groq_allowed_for_run() or not self._groq_env_configured():
+            return None
+        return open_adapted_cv_generator()
+
+    def open_cv_pdf_renderer(self) -> CvPdfRenderer:
+        return ReportLabCvPdfRenderer()
+
+    def cv_model_path(self) -> Path:
+        if is_notebook_prueba_data_dir(
+            self.data_dir,
+            project_root=self.project_root,
+        ):
+            return self.project_root / CV_EXAMPLE_REL
+        return self.project_root / CV_REL
+
+    def load_cv_model_text(self) -> str | None:
+        path = self.cv_model_path()
+        try:
+            return load_cv_model(path)
+        except Exception:
+            return None
+
+    def groq_cover_letter_unavailable_message(self) -> str:
+        if (
+            self.offer_source_mode is OfferSourceMode.FILE
+            and not self.prueba_groq_enabled
+        ):
+            return (
+                "Groq está desactivado en modo prueba. Marca «Usar Groq en modo "
+                "prueba» y ejecuta de nuevo la selección."
+            )
+        return (
+            "Groq no está configurado. Añade GROQ_API_KEY y GROQ_MODEL al .env "
+            "para generar cartas."
+        )
+
+    def _groq_allowed_for_run(self) -> bool:
+        if self.offer_source_mode is OfferSourceMode.LINKEDIN:
+            return True
+        return self.prueba_groq_enabled
+
+    def _groq_env_configured(self) -> bool:
+        groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+        groq_model = os.environ.get("GROQ_MODEL", "").strip()
+        return bool(groq_key and groq_model)
+
+    def list_offer_document_fits(
+        self,
+        view: NotebookExecutionView,
+    ) -> tuple[OfferFit, ...]:
+        threshold = self._fit_threshold_or_default()
+        return tuple(
+            fit for fit in self.list_cover_letter_offers(view) if fit.score >= threshold
+        )
+
+    def generate_offer_documents_for_view(
+        self,
+        view: NotebookExecutionView,
+        *,
+        allow_overwrite: bool,
+    ) -> tuple[DocumentWriteResult, ...]:
+        criteria = self.load_criteria()
+        profile_text = self.load_profile_text()
+        cv_text = self.load_cv_model_text()
+        cl_gen = self.open_cover_letter_generator()
+        cv_gen = self.open_adapted_cv_generator()
+        return generate_offer_documents(
+            self.list_offer_document_fits(view),
+            fit_threshold=criteria.limits.fit_threshold,
+            criteria=criteria,
+            profile_text=profile_text,
+            cv_model_text=cv_text,
+            cover_letter_template=self.cover_letter_template_text(),
+            data_dir=self.data_dir,
+            cover_letter_generator=cl_gen,
+            adapted_cv_generator=cv_gen,
+            cv_pdf_renderer=self.open_cv_pdf_renderer(),
+            allow_overwrite=allow_overwrite,
+            photo_reference=resolve_cv_photo_reference(self.project_root),
+            cv_photo_path=resolve_cv_photo_path(self.project_root),
+        )
+
+    def list_cover_letter_offers(
+        self,
+        view: NotebookExecutionView,
+    ) -> tuple[OfferFit, ...]:
+        ordered: list[OfferFit] = []
+        seen: set[str] = set()
+        if view.result is not None:
+            for fit in view.result.offers:
+                if fit.offer.linkedin_id not in seen:
+                    seen.add(fit.offer.linkedin_id)
+                    ordered.append(fit)
+        for fit in view.historical_offers:
+            if fit.offer.linkedin_id not in seen:
+                seen.add(fit.offer.linkedin_id)
+                ordered.append(fit)
+        return tuple(ordered)
+
     def notebook_selection_html(self, view: NotebookExecutionView) -> str:
         if view.result is None:
             empty = DailySelectionResult(offers=(), empty_message="")
@@ -657,15 +788,25 @@ class JobHelperApp:
         )
 
     def _optional_components(self) -> list[ComponentStatus]:
-        groq_key = os.environ.get("GROQ_API_KEY", "").strip()
-        groq_model = os.environ.get("GROQ_MODEL", "").strip()
-        if groq_key and groq_model:
+        if (
+            self.offer_source_mode is OfferSourceMode.FILE
+            and not self.prueba_groq_enabled
+        ):
+            groq = ComponentStatus(
+                name="Groq (explicaciones)",
+                health=ComponentHealth.OPTIONAL_OFF,
+                detail=(
+                    "Modo prueba: Groq desactivado por defecto. Actívalo en el "
+                    "notebook para probar explicaciones y cartas con datos ficticios."
+                ),
+            )
+        elif self._groq_env_configured():
             groq = ComponentStatus(
                 name="Groq (explicaciones)",
                 health=ComponentHealth.OPTIONAL_READY,
                 detail=(
-                    "Variables de Groq presentes; las explicaciones se intentarán "
-                    "en modo habitual."
+                    "Variables de Groq presentes; explicaciones de encaje y cartas "
+                    "de presentación bajo demanda en el notebook."
                 ),
             )
         else:
@@ -762,6 +903,7 @@ def build_app_for_notebook_mode(
     mode: NotebookExecutionMode | str,
     *,
     project_root: Path | None = None,
+    prueba_groq_enabled: bool = False,
 ) -> JobHelperApp:
     """Construye la aplicación según el modo elegido en el notebook."""
     resolved = (
@@ -776,6 +918,7 @@ def build_app_for_notebook_mode(
             criteria_path=NOTEBOOK_TEST_CRITERIA_REL,
             profile_path=NOTEBOOK_TEST_PROFILE_REL,
             data_dir=NOTEBOOK_TEST_DATA_REL,
+            prueba_groq_enabled=prueba_groq_enabled,
         )
     return build_app(project_root=root)
 
@@ -788,6 +931,7 @@ def build_app(
     data_dir: Path | str = Path("data"),
     offer_source_mode: OfferSourceMode | str = OfferSourceMode.LINKEDIN,
     fixtures_root: Path | str | None = None,
+    prueba_groq_enabled: bool = False,
 ) -> JobHelperApp:
     """Construye la aplicación con rutas locales por defecto."""
     root = project_root or find_project_root()
@@ -808,6 +952,7 @@ def build_app(
         data_dir=resolve_project_path(data_dir, project_root=root),
         offer_source_mode=resolved_mode,
         fixtures_root=resolved_fixtures,
+        prueba_groq_enabled=prueba_groq_enabled,
     )
 
 

@@ -63,6 +63,19 @@ def test_build_app_for_notebook_prueba_uses_isolated_data(tmp_path: Path) -> Non
     assert app.data_dir == (root / "data/notebook-prueba").resolve()
 
 
+def test_cv_model_path_uses_example_in_prueba_mode(tmp_path: Path) -> None:
+    root = _write_job_helper_root(tmp_path)
+    (root / "cv.example.md").write_text("# CV ejemplo\n", encoding="utf-8")
+    (root / "cv.md").write_text("# CV real\n", encoding="utf-8")
+    prueba = build_app_for_notebook_mode(
+        NotebookExecutionMode.PRUEBA,
+        project_root=root,
+    )
+    habitual = build_app(project_root=root)
+    assert prueba.cv_model_path() == (root / "cv.example.md").resolve()
+    assert habitual.cv_model_path() == (root / "cv.md").resolve()
+
+
 def test_notebook_environment_html_prueba_mode_ready() -> None:
     app = build_app_for_notebook_mode(NotebookExecutionMode.PRUEBA)
     report = app.inspect_notebook_environment()

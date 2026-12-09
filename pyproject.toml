@@ -14,6 +14,7 @@ dependencies = [
     "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
     "fastembed>=0.9.1",
     "python-dotenv>=1.2.4",
+    "reportlab>=4.0",
 ]
 
 [dependency-groups]
@@ -128,3 +129,14 @@ source_modules = [
     "job_helper.infrastructure.storage",
 ]
 forbidden_modules = ["playwright"]
+
+[[tool.importlinter.contracts]]
+name = "Sin ReportLab fuera de storage"
+type = "forbidden"
+source_modules = [
+    "job_helper.domain",
+    "job_helper.application",
+    "job_helper.infrastructure.ai",
+    "job_helper.infrastructure.browser",
+]
+forbidden_modules = ["reportlab"]
