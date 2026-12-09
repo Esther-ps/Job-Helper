@@ -144,6 +144,79 @@ def test_accepts_synonymous_role_when_company_and_period_match() -> None:
     assert ok, reason
 
 
+_CV_MODEL_LANGUAGES = """# Ada
+
+## Perfil
+
+- Python.
+
+## Experiencia
+
+### Backend — Demo S.L. (2022 – actualidad)
+
+- APIs.
+
+## Idiomas
+
+- Español: nativo
+- Inglés: B2 (lectura y conversación profesional)
+"""
+
+
+def test_accepts_english_labels_for_model_languages() -> None:
+    content = AdaptedCvContent(
+        professional_title="Backend",
+        profile_bullets=("Python.",),
+        experience=(
+            CvExperienceEntry(
+                role="Backend",
+                company="Demo S.L.",
+                period="2022 – actualidad",
+                highlights=("APIs.",),
+            ),
+        ),
+        skill_groups=(),
+        education=(),
+        languages=(
+            "Spanish: native",
+            "English: B2",
+        ),
+    )
+    ok, reason = validate_adapted_cv_content(
+        content,
+        cv_model_text=_CV_MODEL_LANGUAGES,
+        profile_text="## Stack\n\n- Python\n",
+        candidate_full_name="Ada",
+    )
+    assert ok, reason
+
+
+def test_rejects_language_not_in_model() -> None:
+    content = AdaptedCvContent(
+        professional_title="Backend",
+        profile_bullets=("Python.",),
+        experience=(
+            CvExperienceEntry(
+                role="Backend",
+                company="Demo S.L.",
+                period="2022 – actualidad",
+                highlights=("APIs.",),
+            ),
+        ),
+        skill_groups=(),
+        education=(),
+        languages=("French: B2",),
+    )
+    ok, reason = validate_adapted_cv_content(
+        content,
+        cv_model_text=_CV_MODEL_LANGUAGES,
+        profile_text="## Stack\n\n- Python\n",
+        candidate_full_name="Ada",
+    )
+    assert not ok
+    assert "idioma" in reason.lower()
+
+
 def test_rejects_education_listed_as_experience() -> None:
     bad = AdaptedCvContent(
         professional_title="Backend",

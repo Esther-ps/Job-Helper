@@ -43,6 +43,15 @@ _LEVEL_HINT = re.compile(
     r"basic|intermediate|advanced|native)\b",
     re.IGNORECASE,
 )
+_CEFR_LEVEL = re.compile(r"\b[a-c][12]\b", re.IGNORECASE)
+_LANGUAGE_ALIASES: dict[str, frozenset[str]] = {
+    "espanol": frozenset({"espanol", "spanish", "castellano"}),
+    "ingles": frozenset({"ingles", "english"}),
+    "frances": frozenset({"frances", "french"}),
+    "aleman": frozenset({"aleman", "german", "deutsch"}),
+    "catalan": frozenset({"catalan", "catala", "catalán"}),
+    "portugues": frozenset({"portugues", "portuguese"}),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -494,6 +503,7 @@ def _validate_language_lines(
     if not languages:
         return ""
     lang_corpus = normalize_text(f"{languages_block}\n{cv_model_text}\n{corpus}")
+    model_by_key = _model_language_lines_by_key(languages_block)
     for line in languages:
         text = line.strip()
         if not text:
@@ -501,15 +511,73 @@ def _validate_language_lines(
         needle = normalize_text(text)
         if needle in lang_corpus:
             continue
-        lang_name = needle.split(":")[0].strip() if ":" in needle else needle
-        if lang_name and lang_name in lang_corpus:
-            if _LEVEL_HINT.search(text):
-                level_fragment = normalize_text(text.split(":", 1)[-1])
-                if level_fragment and level_fragment not in lang_corpus:
-                    return "Un nivel de idioma no está respaldado por el modelo."
-            continue
-        return "Un idioma generado no está respaldado por el modelo."
+        head = _language_line_head(text)
+        canonical = _canonical_language_key(head)
+        model_line = model_by_key.get(canonical) if canonical else None
+        if model_line is None:
+            if head and head in lang_corpus:
+                model_line = lang_corpus
+            else:
+                return "Un idioma generado no está respaldado por el modelo."
+        if not _language_level_grounded(text, model_line):
+            return "Un nivel de idioma no está respaldado por el modelo."
     return ""
+
+
+def _language_line_head(line: str) -> str:
+    without_bullet = line.strip().lstrip("-").strip()
+    for separator in (":", "—", "–", "-"):
+        if separator in without_bullet:
+            return without_bullet.split(separator, 1)[0].strip()
+    return without_bullet.split()[0] if without_bullet.split() else without_bullet
+
+
+def _canonical_language_key(head: str) -> str | None:
+    token = normalize_text(head).split()[0] if head.strip() else ""
+    if not token:
+        return None
+    for key, aliases in _LANGUAGE_ALIASES.items():
+        if token in aliases:
+            return key
+    return None
+
+
+def _model_language_lines_by_key(languages_block: str) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for raw in languages_block.splitlines():
+        stripped = raw.strip().lstrip("-").strip()
+        if not stripped:
+            continue
+        head = _language_line_head(stripped)
+        key = _canonical_language_key(head)
+        if key is None:
+            continue
+        mapping[key] = normalize_text(stripped)
+    return mapping
+
+
+def _language_level_grounded(generated_line: str, model_line: str) -> bool:
+    if not _LEVEL_HINT.search(generated_line) and not _CEFR_LEVEL.search(
+        generated_line,
+    ):
+        return True
+    generated_norm = normalize_text(generated_line)
+    model_norm = normalize_text(model_line)
+    for level in _CEFR_LEVEL.findall(generated_norm):
+        if level not in model_norm:
+            return False
+    if re.search(r"\b(native|nativo|nativa)\b", generated_norm):
+        if not re.search(r"\b(native|nativo|nativa)\b", model_norm):
+            return False
+    for match in _LEVEL_HINT.finditer(generated_line):
+        token = normalize_text(match.group())
+        if token in {"native", "nativo", "nativa"}:
+            continue
+        if re.fullmatch(r"[a-c][12]", token):
+            continue
+        if token not in model_norm:
+            return False
+    return True
 
 
 def _experience_reverse_chronological(
