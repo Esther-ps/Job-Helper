@@ -532,7 +532,10 @@ class JobHelperApp:
         return ReportLabCvPdfRenderer()
 
     def cv_model_path(self) -> Path:
-        if is_notebook_prueba_data_dir(self.data_dir):
+        if is_notebook_prueba_data_dir(
+            self.data_dir,
+            project_root=self.project_root,
+        ):
             return self.project_root / CV_EXAMPLE_REL
         return self.project_root / CV_REL
 
