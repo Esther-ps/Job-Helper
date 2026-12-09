@@ -13,17 +13,13 @@ from job_helper.application.cover_letter_generator import (
     CoverLetterInsufficientInfo,
     CoverLetterText,
 )
-from job_helper.application.cover_letter_grounding import (
-    validate_cover_letter_grounding,
-)
 from job_helper.application.cover_letter_language import cover_letter_output_language
-from job_helper.application.cover_letter_validator import validate_cover_letter_markdown
+from job_helper.application.generated_document_checks import (
+    validate_generated_cover_letter,
+)
 from job_helper.application.notebook_safe_text import safe_notebook_message
 from job_helper.application.profile_for_cover_letter import (
     profile_for_cover_letter_prompt,
-)
-from job_helper.domain.cover_letter_prompt_sanitizer import (
-    cover_letter_output_has_forbidden_pii,
 )
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.offer_fit import ExplanationStatus, OfferFit
@@ -36,6 +32,7 @@ class CoverLetterRequest:
     criteria: Criteria
     profile_text: str
     template_reference: str
+    cv_model_text: str = ""
 
 
 def load_cover_letter_template(path: Path) -> str:
@@ -114,28 +111,17 @@ def generate_cover_letter(
         return CoverLetterInsufficientInfo(
             message=safe_notebook_message(outcome.message),
         )
-    valid, reason = validate_cover_letter_markdown(
+    valid, reason = validate_generated_cover_letter(
         outcome.markdown,
         output_language=output_language,
+        profile_text=request.profile_text,
+        cv_model_text=request.cv_model_text,
+        offer=offer,
+        fit_hints=build_fit_hints(request.fit),
     )
     if not valid:
         raise CoverLetterServiceError(
             f"La carta generada no pasó la validación: {reason}"
-        )
-    if cover_letter_output_has_forbidden_pii(outcome.markdown):
-        raise CoverLetterServiceError(
-            "La carta generada no pasó la validación: "
-            "incluye contacto o identificadores no permitidos."
-        )
-    grounded, ground_reason = validate_cover_letter_grounding(
-        outcome.markdown,
-        profile_text=request.profile_text,
-        offer=offer,
-        fit_hints=build_fit_hints(request.fit),
-    )
-    if not grounded:
-        raise CoverLetterServiceError(
-            f"La carta generada no pasó la validación: {ground_reason}"
         )
     return CoverLetterText(markdown=strip_control_characters(outcome.markdown))
 

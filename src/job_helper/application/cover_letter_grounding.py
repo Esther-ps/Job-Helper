@@ -39,6 +39,7 @@ def validate_cover_letter_grounding(
     letter: str,
     *,
     profile_text: str,
+    cv_model_text: str = "",
     offer: JobOffer,
     fit_hints: CoverLetterFitHints | None,
 ) -> tuple[bool, str]:
@@ -63,23 +64,39 @@ def validate_cover_letter_grounding(
             False,
             "La carta afirma cubrir un requisito que el perfil no respalda.",
         )
-    invented = mastery_objects_not_in_profile(letter, profile_text=profile_text)
+    invented = mastery_objects_not_in_profile(
+        letter,
+        profile_text=profile_text,
+        cv_model_text=cv_model_text,
+    )
     if invented:
         return (
             False,
             "La carta atribuye competencias sin respaldo en el perfil.",
         )
-    if not years_claim_supported(letter, profile_text=profile_text):
+    if not years_claim_supported(
+        letter,
+        profile_text=profile_text,
+        cv_model_text=cv_model_text,
+    ):
         return (
             False,
             "La carta menciona años de experiencia no respaldados por el perfil.",
         )
-    if not certification_claims_grounded(letter, profile_text=profile_text):
+    if not certification_claims_grounded(
+        letter,
+        profile_text=profile_text,
+        cv_model_text=cv_model_text,
+    ):
         return (
             False,
             "La carta menciona certificaciones no respaldadas por el perfil.",
         )
-    if not education_claims_grounded(letter, profile_text=profile_text):
+    if not education_claims_grounded(
+        letter,
+        profile_text=profile_text,
+        cv_model_text=cv_model_text,
+    ):
         return (
             False,
             "La carta menciona formación no respaldada por el perfil.",

@@ -64,8 +64,15 @@ _STOPWORDS = frozenset(
 )
 
 
-def normalized_profile_corpus(profile_text: str) -> str:
-    return normalize_text(profile_text)
+def normalized_profile_corpus(
+    profile_text: str,
+    *,
+    cv_model_text: str = "",
+) -> str:
+    combined = profile_text
+    if cv_model_text.strip():
+        combined = f"{profile_text}\n{cv_model_text}"
+    return normalize_text(combined)
 
 
 def profile_year_numbers(profile_text: str) -> set[int]:
@@ -79,18 +86,30 @@ def claimed_experience_years(letter: str) -> list[int]:
     return claimed
 
 
-def years_claim_supported(letter: str, *, profile_text: str) -> bool:
+def years_claim_supported(
+    letter: str,
+    *,
+    profile_text: str,
+    cv_model_text: str = "",
+) -> bool:
     claimed = claimed_experience_years(letter)
     if not claimed:
         return True
     available = profile_year_numbers(profile_text)
+    if cv_model_text.strip():
+        available |= profile_year_numbers(cv_model_text)
     if not available:
         return False
     return all(any(year >= claim for year in available) for claim in claimed)
 
 
-def certification_claims_grounded(letter: str, *, profile_text: str) -> bool:
-    corpus = normalized_profile_corpus(profile_text)
+def certification_claims_grounded(
+    letter: str,
+    *,
+    profile_text: str,
+    cv_model_text: str = "",
+) -> bool:
+    corpus = normalized_profile_corpus(profile_text, cv_model_text=cv_model_text)
     for match in _CERT_CLAIM.finditer(letter):
         start = max(0, match.start() - 20)
         end = min(len(letter), match.end() + 100)
@@ -103,8 +122,13 @@ def certification_claims_grounded(letter: str, *, profile_text: str) -> bool:
     return True
 
 
-def education_claims_grounded(letter: str, *, profile_text: str) -> bool:
-    corpus = normalized_profile_corpus(profile_text)
+def education_claims_grounded(
+    letter: str,
+    *,
+    profile_text: str,
+    cv_model_text: str = "",
+) -> bool:
+    corpus = normalized_profile_corpus(profile_text, cv_model_text=cv_model_text)
     for match in _EDU_CLAIM.finditer(letter):
         start = match.start()
         end = min(len(letter), match.end() + 80)
@@ -122,8 +146,9 @@ def mastery_objects_not_in_profile(
     letter: str,
     *,
     profile_text: str,
+    cv_model_text: str = "",
 ) -> list[str]:
-    corpus = normalized_profile_corpus(profile_text)
+    corpus = normalized_profile_corpus(profile_text, cv_model_text=cv_model_text)
     stack = parse_tech_stack_for_scoring(profile_text)
     allowed = {
         normalize_text(skill) for skill in stack.mastered + stack.learning if skill
