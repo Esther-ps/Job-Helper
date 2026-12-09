@@ -14,6 +14,10 @@ from job_helper.application.adapted_cv_generator import (
 from job_helper.application.adapted_cv_grounding import validate_adapted_cv_content
 from job_helper.application.cover_letter_language import cover_letter_output_language
 from job_helper.application.cover_letter_service import build_fit_hints
+from job_helper.application.cv_photo_validation import (
+    is_valid_cv_photo_file,
+    resolve_valid_cv_photo_path,
+)
 from job_helper.application.generated_document_checks import validate_generated_cv_body
 from job_helper.application.notebook_safe_text import safe_notebook_message
 from job_helper.application.profile_for_cover_letter import (
@@ -131,16 +135,13 @@ def default_cv_photo_path(project_root: Path) -> Path:
 
 
 def resolve_cv_photo_path(project_root: Path) -> Path | None:
-    for name in ("cv-photo.jpg", "cv-photo.png"):
-        path = project_root / name
-        if path.is_file():
-            return path
-    return None
+    return resolve_valid_cv_photo_path(project_root)
 
 
 def resolve_cv_photo_reference(project_root: Path) -> str | None:
     for name in ("cv-photo.jpg", "cv-photo.png"):
-        if (project_root / name).is_file():
+        path = project_root / name
+        if is_valid_cv_photo_file(path):
             return name
     return None
 

@@ -258,9 +258,11 @@ def test_pdf_failure_keeps_cv_markdown(tmp_path: Path) -> None:
     pdf_path = default_cv_pdf_path(data_dir, "job-pdf")
     assert row.cv_path == cv_path
     assert cv_path.is_file()
-    assert row.cv_pdf_error == "No se pudo generar el PDF del currículum."
+    assert row.cv_pdf_error and "PDF" in row.cv_pdf_error
     assert row.cv_pdf_path is None
-    assert not pdf_path.exists()
+    assert row.cv_pdf_preserved_stale
+    assert pdf_path.is_file()
+    assert pdf_path.read_bytes() == b"%PDF-stale"
 
 
 def test_one_offer_failure_does_not_stop_batch(tmp_path: Path) -> None:
@@ -346,6 +348,71 @@ def test_does_not_call_score_store(tmp_path: Path) -> None:
             )
     score_mock.assert_not_called()
     put_mock.assert_not_called()
+
+
+def test_skips_groq_when_cover_letter_exists_without_overwrite(
+    tmp_path: Path,
+) -> None:
+    data_dir = tmp_path
+    offer_id = "keep-cl"
+    cl_path = default_cover_letter_path(data_dir, offer_id)
+    cl_path.parent.mkdir(parents=True, exist_ok=True)
+    cl_path.write_text("carta previa", encoding="utf-8")
+
+    class _ShouldNotRunCover:
+        def generate(self, offer, **kwargs):
+            raise AssertionError("no debería llamar a Groq para la carta")
+
+    results = generate_offer_documents(
+        (_fit(offer_id, 80),),
+        fit_threshold=70,
+        criteria=_criteria(),
+        profile_text=_PROFILE,
+        cv_model_text=_CV_MODEL,
+        cover_letter_template=_TEMPLATE,
+        data_dir=data_dir,
+        cover_letter_generator=_ShouldNotRunCover(),
+        adapted_cv_generator=_AdaptedCvGen(),
+        allow_overwrite=False,
+    )
+    row = results[0]
+    assert row.cover_letter_preserved
+    assert row.cover_letter_path is None
+    assert row.cover_letter_error is None
+    assert cl_path.read_text(encoding="utf-8") == "carta previa"
+    assert default_cv_markdown_path(data_dir, offer_id).is_file()
+
+
+def test_pdf_overwrite_denied_preserves_existing_pdf(tmp_path: Path) -> None:
+    data_dir = tmp_path
+    offer_id = "pdf-keep"
+    pdf_path = default_cv_pdf_path(data_dir, offer_id)
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf_path.write_bytes(b"%PDF-old")
+
+    class _PdfRenderer:
+        def render(self, cv, *, photo_path=None, output_language: str) -> bytes:
+            return b"%PDF-new"
+
+    results = generate_offer_documents(
+        (_fit(offer_id, 80),),
+        fit_threshold=70,
+        criteria=_criteria(),
+        profile_text=_PROFILE,
+        cv_model_text=_CV_MODEL,
+        cover_letter_template=_TEMPLATE,
+        data_dir=data_dir,
+        cover_letter_generator=_CoverLetterGen(),
+        adapted_cv_generator=_AdaptedCvGen(),
+        cv_pdf_renderer=_PdfRenderer(),
+        allow_overwrite=False,
+    )
+    row = results[0]
+    assert row.cv_path is not None
+    assert row.cv_pdf_path is None
+    assert row.cv_pdf_preserved_stale
+    assert row.cv_pdf_error and "sobrescritura" in row.cv_pdf_error.lower()
+    assert pdf_path.read_bytes() == b"%PDF-old"
 
 
 def test_insufficient_cover_letter_does_not_write_file(tmp_path: Path) -> None:

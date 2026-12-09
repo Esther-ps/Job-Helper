@@ -27,6 +27,7 @@ from job_helper.domain.cover_letter_prompt_sanitizer import (
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.job_offer import JobOffer
 from job_helper.infrastructure.ai.groq_api_errors import groq_safe_user_message
+from job_helper.infrastructure.ai.groq_completion import groq_completion_message_content
 
 _RESPONSE_SCHEMA: dict[str, Any] = {
     "name": "adapted_cv_response",
@@ -169,10 +170,10 @@ class GroqAdaptedCvGenerator:
             )
         except Exception as exc:
             raise ValueError(groq_safe_user_message(exc)) from exc
-        raw_content = completion.choices[0].message.content
-        if not raw_content:
-            msg = "El modelo no devolvió contenido."
-            raise ValueError(msg)
+        try:
+            raw_content = groq_completion_message_content(completion)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
         return _parse_completion(raw_content)
 
 

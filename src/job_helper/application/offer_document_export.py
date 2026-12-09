@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from job_helper.application.cover_letter_errors import CoverLetterServiceError
+from job_helper.application.cover_letter_errors import (
+    CoverLetterServiceError,
+    OfferExportOverwriteDeniedError,
+    overwrite_denied_message,
+)
 from job_helper.domain.sensitive_text import strip_control_characters
 
 
@@ -55,15 +59,26 @@ def migrate_flat_cover_letter_if_present(
     target = default_cover_letter_path(data_dir, linkedin_id)
     if target.is_file():
         return target
-    try:
-        legacy_text = legacy.read_text(encoding="utf-8")
-    except OSError:
+    legacy_text = _read_legacy_cover_letter_text(legacy)
+    if legacy_text is None:
         return None
     try:
         export_offer_markdown(target, legacy_text, allow_overwrite=False)
-    except CoverLetterServiceError:
+    except OfferExportOverwriteDeniedError:
         return None
     return target
+
+
+def _read_legacy_cover_letter_text(legacy: Path) -> str | None:
+    try:
+        return legacy.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        try:
+            return legacy.read_text(encoding="latin-1")
+        except OSError:
+            return None
+    except OSError:
+        return None
 
 
 def export_offer_markdown(
@@ -76,10 +91,7 @@ def export_offer_markdown(
     if not text:
         raise CoverLetterServiceError("No hay texto para exportar.")
     if path.exists() and not allow_overwrite:
-        raise CoverLetterServiceError(
-            f"Ya existe un fichero en «{path}». "
-            "Confirma la sobrescritura antes de exportar."
-        )
+        raise OfferExportOverwriteDeniedError(overwrite_denied_message(path))
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
@@ -98,10 +110,7 @@ def export_offer_pdf(
     if not content:
         raise CoverLetterServiceError("No hay datos para exportar el PDF.")
     if path.exists() and not allow_overwrite:
-        raise CoverLetterServiceError(
-            f"Ya existe un fichero en «{path}». "
-            "Confirma la sobrescritura antes de exportar."
-        )
+        raise OfferExportOverwriteDeniedError(overwrite_denied_message(path))
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)

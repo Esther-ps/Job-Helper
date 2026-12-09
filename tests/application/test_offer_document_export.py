@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from job_helper.application.cover_letter_errors import CoverLetterServiceError
+from job_helper.application.cover_letter_errors import OfferExportOverwriteDeniedError
 from job_helper.application.offer_document_export import (
     default_cover_letter_path,
     default_cv_markdown_path,
@@ -39,8 +39,19 @@ def test_refuses_overwrite_without_confirmation(tmp_path: Path) -> None:
     target = tmp_path / "offers" / "1" / "cv.md"
     target.parent.mkdir(parents=True)
     target.write_text("anterior", encoding="utf-8")
-    with pytest.raises(CoverLetterServiceError, match="sobrescritura"):
+    with pytest.raises(OfferExportOverwriteDeniedError, match="sobrescritura"):
         export_offer_markdown(target, _CONTENT, allow_overwrite=False)
+
+
+def test_migrate_legacy_cover_letter_latin1(tmp_path: Path) -> None:
+    data_dir = tmp_path
+    legacy = data_dir / "cover-letters" / "latin.md"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes("carta caf\xe9\n".encode("latin-1"))
+    migrated = migrate_flat_cover_letter_if_present(data_dir, "latin")
+    target = default_cover_letter_path(data_dir, "latin")
+    assert migrated == target
+    assert "caf" in target.read_text(encoding="utf-8")
 
 
 def test_migrate_flat_cover_letter_copies_legacy_once(tmp_path: Path) -> None:

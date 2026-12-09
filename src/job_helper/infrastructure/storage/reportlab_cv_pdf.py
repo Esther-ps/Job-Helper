@@ -18,6 +18,7 @@ from reportlab.platypus import (
     Spacer,
 )
 
+from job_helper.application.cv_photo_validation import is_valid_cv_photo_file
 from job_helper.domain.adapted_cv import AdaptedCv
 
 HEADING_COLOR = (0x1B / 255, 0x4F / 255, 0x72 / 255)
@@ -148,7 +149,7 @@ class ReportLabCvPdfRenderer:
             if text:
                 story.append(Paragraph(_escape_paragraph_text(text), contact_style))
 
-        if photo_path is not None and photo_path.is_file():
+        if photo_path is not None and is_valid_cv_photo_file(photo_path):
             try:
                 photo = Image(str(photo_path), width=1.2 * inch, height=1.2 * inch)
                 photo.hAlign = "LEFT"

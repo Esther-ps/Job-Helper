@@ -78,6 +78,11 @@ def document_write_result_lines(result: DocumentWriteResult) -> list[str]:
     lines: list[str] = []
     if result.cover_letter_path:
         lines.append(f"Carta guardada en {result.cover_letter_path}")
+    elif result.cover_letter_preserved:
+        lines.append(
+            "Carta: fichero existente conservado (sin sobrescritura). "
+            "Marca la casilla de confirmación si quieres regenerarla."
+        )
     elif result.cover_letter_insufficient:
         lines.append(f"Carta: {result.cover_letter_insufficient}")
     elif result.cover_letter_error:
@@ -85,6 +90,11 @@ def document_write_result_lines(result: DocumentWriteResult) -> list[str]:
 
     if result.cv_path:
         lines.append(f"CV (Markdown) en {result.cv_path}")
+    elif result.cv_markdown_preserved:
+        lines.append(
+            "CV (Markdown): fichero existente conservado (sin sobrescritura). "
+            "Marca la casilla de confirmación si quieres regenerarlo."
+        )
     elif result.cv_missing_model:
         lines.append(
             "CV: no hay currículum modelo. Copia cv.example.md a cv.md en la raíz."
@@ -96,8 +106,10 @@ def document_write_result_lines(result: DocumentWriteResult) -> list[str]:
 
     if result.cv_pdf_path:
         lines.append(f"CV (PDF) en {result.cv_pdf_path}")
-    elif result.cv_pdf_error and result.cv_path:
+    elif result.cv_pdf_error:
         lines.append(f"PDF: {result.cv_pdf_error}")
+    elif result.cv_pdf_preserved_stale:
+        lines.append("PDF: hay un PDF anterior en disco que no se ha actualizado.")
 
     if not lines:
         lines.append("Sin cambios en disco para esta oferta.")
@@ -160,16 +172,28 @@ def display_offer_documents_workspace(app: _OfferDocumentsAppPort, view) -> None
                 "<p><em>Ninguna oferta alcanza el umbral de encaje.</em></p>"
             )
             return
-        results = app.generate_offer_documents_for_view(
-            view,
-            allow_overwrite=overwrite.value,
-        )
-        fits_by_id = {fit.offer.linkedin_id: fit for fit in qualifying}
-        batch_status.value = format_batch_results_html(results, fits_by_id)
-        overwrite.layout.display = (
-            "flex" if any_offer_document_on_disk(app.data_dir, qualifying) else "none"
-        )
-        overwrite.value = False
+        generate_btn.disabled = True
+        batch_status.value = "<p><em>Generando documentos con Groq…</em></p>"
+        try:
+            results = app.generate_offer_documents_for_view(
+                view,
+                allow_overwrite=overwrite.value,
+            )
+        except Exception as exc:
+            batch_status.value = (
+                f"<p style='color:#dc2626'>{safe_notebook_message(str(exc))}</p>"
+            )
+        else:
+            fits_by_id = {fit.offer.linkedin_id: fit for fit in qualifying}
+            batch_status.value = format_batch_results_html(results, fits_by_id)
+            overwrite.layout.display = (
+                "flex"
+                if any_offer_document_on_disk(app.data_dir, qualifying)
+                else "none"
+            )
+            overwrite.value = False
+        finally:
+            generate_btn.disabled = False
 
     generate_btn.on_click(_on_generate)
 

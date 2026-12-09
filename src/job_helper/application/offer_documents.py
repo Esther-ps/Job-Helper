@@ -21,6 +21,7 @@ from job_helper.application.adapted_cv_service import (
 )
 from job_helper.application.cover_letter_errors import (
     CoverLetterServiceError,
+    OfferExportOverwriteDeniedError,
     user_message_for_cover_letter_exception,
 )
 from job_helper.application.cover_letter_generator import (
@@ -41,11 +42,19 @@ from job_helper.application.offer_document_export import (
     export_offer_markdown,
     export_offer_pdf,
     migrate_flat_cover_letter_if_present,
-    remove_offer_file_if_present,
 )
 from job_helper.domain.adapted_cv import AdaptedCv
 from job_helper.domain.criteria import Criteria
 from job_helper.domain.offer_fit import OfferFit
+
+_PDF_RENDER_FAILURE = "No se pudo generar el PDF del currículum."
+_PDF_STALE_AFTER_MD = (
+    "El Markdown del CV se actualizó, pero el PDF anterior sigue en disco. "
+    "Confirma la sobrescritura para sustituirlo."
+)
+_PDF_STALE_ON_FAILURE = (
+    "No se pudo generar un PDF nuevo; se mantiene el fichero PDF anterior."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,12 +63,15 @@ class DocumentWriteResult:
     cover_letter_path: Path | None = None
     cover_letter_error: str | None = None
     cover_letter_insufficient: str | None = None
+    cover_letter_preserved: bool = False
     cv_path: Path | None = None
     cv_pdf_path: Path | None = None
     cv_error: str | None = None
     cv_pdf_error: str | None = None
     cv_insufficient: str | None = None
     cv_missing_model: bool = False
+    cv_markdown_preserved: bool = False
+    cv_pdf_preserved_stale: bool = False
 
 
 def generate_offer_documents(
@@ -124,18 +136,27 @@ def _generate_for_offer(
     cl_path: Path | None = None
     cl_error: str | None = None
     cl_insufficient: str | None = None
+    cl_preserved = False
     cv_path: Path | None = None
     cv_pdf_path: Path | None = None
     cv_error: str | None = None
     cv_pdf_error: str | None = None
     cv_insufficient: str | None = None
     cv_missing_model = False
+    cv_md_preserved = False
+    cv_pdf_stale = False
+
+    cl_target = default_cover_letter_path(data_dir, offer_id)
+    cv_md_target = default_cv_markdown_path(data_dir, offer_id)
+    pdf_target = default_cv_pdf_path(data_dir, offer_id)
 
     if cover_letter_generator is None:
         cl_error = (
             "Groq no está configurado. Añade GROQ_API_KEY y GROQ_MODEL al .env "
             "para generar cartas."
         )
+    elif cl_target.is_file() and not allow_overwrite:
+        cl_preserved = True
     else:
         try:
             cl_outcome = generate_cover_letter(
@@ -154,17 +175,19 @@ def _generate_for_offer(
             if isinstance(cl_outcome, CoverLetterInsufficientInfo):
                 cl_insufficient = cl_outcome.message
             elif isinstance(cl_outcome, CoverLetterText):
-                target = default_cover_letter_path(data_dir, offer_id)
                 try:
                     export_offer_markdown(
-                        target,
+                        cl_target,
                         cl_outcome.markdown,
                         allow_overwrite=allow_overwrite,
                     )
+                except OfferExportOverwriteDeniedError:
+                    cl_preserved = True
+                    cl_error = None
                 except CoverLetterServiceError as exc:
                     cl_error = exc.message
                 else:
-                    cl_path = target
+                    cl_path = cl_target
 
     if cv_model_text is None:
         cv_missing_model = True
@@ -177,6 +200,8 @@ def _generate_for_offer(
             "Groq no está configurado. Añade GROQ_API_KEY y GROQ_MODEL al .env "
             "para generar el currículum."
         )
+    elif cv_md_target.is_file() and not allow_overwrite:
+        cv_md_preserved = True
     else:
         try:
             cv_outcome = generate_adapted_cv(
@@ -198,48 +223,80 @@ def _generate_for_offer(
             if isinstance(cv_outcome, AdaptedCvInsufficientInfo):
                 cv_insufficient = cv_outcome.message
             elif isinstance(cv_outcome, AdaptedCv):
-                target = default_cv_markdown_path(data_dir, offer_id)
                 try:
                     export_offer_markdown(
-                        target,
+                        cv_md_target,
                         adapted_cv_markdown(cv_outcome),
                         allow_overwrite=allow_overwrite,
                     )
+                except OfferExportOverwriteDeniedError:
+                    cv_md_preserved = True
                 except CoverLetterServiceError as exc:
                     cv_error = exc.message
                 else:
-                    cv_path = target
-                    if cv_pdf_renderer is not None:
-                        pdf_target = default_cv_pdf_path(data_dir, offer_id)
-                        try:
-                            pdf_bytes = cv_pdf_renderer.render(
-                                cv_outcome,
-                                photo_path=cv_photo_path,
-                                output_language=output_language,
-                            )
-                            export_offer_pdf(
-                                pdf_target,
-                                pdf_bytes,
-                                allow_overwrite=allow_overwrite,
-                            )
-                        except CoverLetterServiceError as exc:
-                            cv_pdf_error = exc.message
-                            remove_offer_file_if_present(pdf_target)
-                        except Exception:
-                            cv_pdf_error = "No se pudo generar el PDF del currículum."
-                            remove_offer_file_if_present(pdf_target)
-                        else:
-                            cv_pdf_path = pdf_target
+                    cv_path = cv_md_target
+                    cv_pdf_stale, cv_pdf_error, cv_pdf_path = _write_cv_pdf(
+                        cv_outcome,
+                        pdf_target=pdf_target,
+                        cv_pdf_renderer=cv_pdf_renderer,
+                        allow_overwrite=allow_overwrite,
+                        cv_photo_path=cv_photo_path,
+                        output_language=output_language,
+                    )
+
+    if cv_md_preserved and pdf_target.is_file():
+        cv_pdf_stale = True
 
     return DocumentWriteResult(
         linkedin_id=offer_id,
         cover_letter_path=cl_path,
         cover_letter_error=cl_error,
         cover_letter_insufficient=cl_insufficient,
+        cover_letter_preserved=cl_preserved,
         cv_path=cv_path,
         cv_pdf_path=cv_pdf_path,
         cv_error=cv_error,
         cv_pdf_error=cv_pdf_error,
         cv_insufficient=cv_insufficient,
         cv_missing_model=cv_missing_model,
+        cv_markdown_preserved=cv_md_preserved,
+        cv_pdf_preserved_stale=cv_pdf_stale,
     )
+
+
+def _write_cv_pdf(
+    cv_outcome: AdaptedCv,
+    *,
+    pdf_target: Path,
+    cv_pdf_renderer: CvPdfRenderer | None,
+    allow_overwrite: bool,
+    cv_photo_path: Path | None,
+    output_language: str,
+) -> tuple[bool, str | None, Path | None]:
+    if cv_pdf_renderer is None:
+        return False, None, None
+    had_prior_pdf = pdf_target.is_file()
+    pdf_bytes: bytes | None = None
+    render_error: str | None = None
+    try:
+        pdf_bytes = cv_pdf_renderer.render(
+            cv_outcome,
+            photo_path=cv_photo_path,
+            output_language=output_language,
+        )
+    except Exception:
+        render_error = _PDF_RENDER_FAILURE
+    if render_error is not None or pdf_bytes is None:
+        if had_prior_pdf:
+            return True, _PDF_STALE_ON_FAILURE, None
+        return False, render_error or _PDF_RENDER_FAILURE, None
+    try:
+        export_offer_pdf(pdf_target, pdf_bytes, allow_overwrite=allow_overwrite)
+    except OfferExportOverwriteDeniedError as exc:
+        return True, f"{exc.message} {_PDF_STALE_AFTER_MD}", None
+    except CoverLetterServiceError as exc:
+        if had_prior_pdf:
+            return True, f"{exc.message} {_PDF_STALE_ON_FAILURE}", None
+        return False, exc.message, None
+    else:
+        return False, None, pdf_target

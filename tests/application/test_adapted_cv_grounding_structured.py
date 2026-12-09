@@ -119,6 +119,31 @@ def test_rejects_wrong_chronology() -> None:
     assert "cronológico" in reason.lower()
 
 
+def test_accepts_synonymous_role_when_company_and_period_match() -> None:
+    content = AdaptedCvContent(
+        professional_title="Backend Developer",
+        profile_bullets=("Python.",),
+        experience=(
+            CvExperienceEntry(
+                role="Backend Developer",
+                company="Demo S.L.",
+                period="2022 – actualidad",
+                highlights=("APIs.",),
+            ),
+        ),
+        skill_groups=(CvSkillGroup(category="Backend", skills=("Python",)),),
+        education=("Grado en Informática — Universidad Ejemplo (2017 – 2021)",),
+        languages=(),
+    )
+    ok, reason = validate_adapted_cv_content(
+        content,
+        cv_model_text=_CV_MODEL,
+        profile_text="## Stack\n\n- Python\n",
+        candidate_full_name="Ada",
+    )
+    assert ok, reason
+
+
 def test_rejects_education_listed_as_experience() -> None:
     bad = AdaptedCvContent(
         professional_title="Backend",
